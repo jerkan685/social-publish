@@ -1,0 +1,13 @@
+# OAuth security sandbox, synthetic credentials only, strictly local.
+services:
+  api:
+    environment:
+      SOCIAL_OAUTH_MODE: sandbox
+      SOCIAL_OAUTH_VAULT_KEY_FILE: /run/secrets/demo_oauth_vault_key
+    secrets: [demo_oauth_vault_key]
+  web:
+    environment:
+      SOCIAL_OAUTH_MODE: sandbox
+secrets:
+  demo_oauth_vault_key:
+    file: ${SOCIAL_OAUTH_VAULT_KEY_FILE:-./.local-secrets/demo-oauth-vault-key}

@@ -107,3 +107,5 @@ body{margin:0;min-height:100vh}button,input,textarea,select{font:inherit}button,
 .auth-session-warning{position:fixed;top:4px;left:50%;transform:translateX(-50%);z-index:99;background:#fff5e1;padding:10px;border:1px solid #dba357;border-radius:10px;max-width:90vw}
 .auth-logout{font-size:11px;white-space:nowrap}.profile strong{overflow:hidden;text-overflow:ellipsis;max-width:126px;white-space:nowrap;display:block}
 @media(max-width:650px){.auth-panel{padding:23px}.auth-logout{padding:6px 8px}.topbar-right:has(.auth-logout) .demo-tag{display:none}}
+.oauth-scopes{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.oauth-permissions{display:grid;gap:8px;margin:14px 0}.oauth-permissions label{display:flex;align-items:center;gap:10px;padding:10px;background:#f6f7fb;border:1px solid var(--border);border-radius:8px;overflow-wrap:anywhere}.oauth-permissions input{flex:none}.oauth-permissions code{font-size:12px}

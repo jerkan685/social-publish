@@ -40,3 +40,5 @@ Referencias de cabeceras: [Next.js headers](https://nextjs.org/docs/app/api-refe
 El modo opcional [demo conectada](CONNECTED-DEMO.md) conserva el aislamiento local, valida origen/autoridad antes de permitir la API desde Next, utiliza una clave privada montada y no sigue redirecciones ni acepta hosts arbitrarios. El backend no publica puertos; el frontend no accede a la red de PostgreSQL. El modo es monoworkspace y no es seguro para despliegue público sin autenticación y autorización.
 
 El modo [auth demo](AUTH-DEMO.md) agrega sesiones opacas revocables, scrypt, límites locales y comprobación del workspace en cada operación. Sigue siendo una simulación local, no un despliegue con seguridad productiva.
+
+La [demo OAuth](OAUTH-SANDBOX.md) valida estado ligado a sesión, proveedor y workspace, consumo atómico, cifrado autenticado de credenciales sintéticas y ausencia de tokens en JSON. Los secretos del sandbox no reemplazan gestión de tokens de producción.

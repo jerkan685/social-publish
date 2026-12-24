@@ -138,3 +138,7 @@ IA opcional para adaptar copy/hashtags, nunca publicar sin revisión. Cobro por 
 ## 9. Incremento implementado: demo conectada local
 
 La [demo conectada](CONNECTED-DEMO.md) utiliza Next como gateway de mismo origen y clave privada con Nest, historial paginado y PostgreSQL opcional. No transfiere bytes del video ni habilita múltiples usuarios. Se mantiene el modo navegador por defecto; la topología privada local no es una autorización para publicar el servicio.
+
+## Incremento de conexiones local
+
+El [sandbox OAuth](OAUTH-SANDBOX.md) utiliza una migración transaccional y estado hash de uso único vinculado a la sesión, usuario, workspace y proveedor. Cada conexión de prueba tiene un registro separado con AES-GCM y clave montada solo en API. El contrato de URL no efectúa intercambios reales ni callback público: sigue pendiente el conector externo y el despliegue autenticado con TLS.

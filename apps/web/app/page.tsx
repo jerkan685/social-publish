@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { Icon, type IconName } from './icons';
 import { Onboarding } from './onboarding';
+import {OAuthAccounts} from './oauth-accounts';
 import {AuthBoundary} from './auth-boundary';
 import {viewHeaders,type Identity} from '../lib/auth-contract';
 import {ServerHistory} from './server-history';
@@ -363,10 +364,7 @@ function SocialPublish({identity,onLogout,onSessionChanged}:{identity?:Identity;
           </section>
         </>}
         {section==='metrics'&&<MetricsDashboard history={connection==='local'?history:[]} selectedBatchId={metricBatchId} onSelectBatch={setMetricBatchId} onAccounts={()=>navigate('accounts')}/>}
-        {section==='accounts'&&<>
-          <section className="card accounts-intro"><div className="sandbox-icon"><Icon name="shield"/></div><div><h2>Conexiones de demostración</h2><p>No hay cuentas reales vinculadas. El flujo OAuth, validación de permisos y almacenamiento seguro de tokens formarán parte de la integración con el backend.</p></div><span className="demo-tag"><span/> MODO DEMO</span></section>
-          <div className="account-grid">{PLATFORMS.map(p=><section key={p} className="card account-card">{brand(p)}<h2>{PLATFORM_INFO[p].name}</h2><span className="account-format">{p==='tiktok'?'Borradores y Direct Post autorizado':'Reels'}</span><p>{p==='tiktok'?'La publicación directa pública requiere elegibilidad y revisión de la API.':'Conexión futura mediante OAuth oficial de Meta y cuenta compatible.'}</p><span className="status-pill warning"><span/> Sin conectar</span><button className="secondary-button full" disabled><Icon name="link"/> Pendiente de integración</button></section>)}</div>
-        </>}
+        {section==='accounts'&&<OAuthAccounts workspaceId={identity?.workspaceId} onSessionChanged={onSessionChanged}/>}
         <footer className="page-footer"><span>SocialPublish Studio <span className="dot-sep">·</span> v0.1</span><span><Icon name="shield"/> Nada se publica en redes desde esta demo.</span></footer>
       </div>
     </main>

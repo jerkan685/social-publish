@@ -6,6 +6,7 @@ import {
 import { NestFactory } from '@nestjs/core';
 import { json } from 'express';
 import type { Request as ExpressRequest, Response } from 'express';
+import {OAuthError,type PostgresOAuthStore} from './oauth-store.ts';
 import {AuthError,type PostgresAuthStore} from './auth-store.ts';
 import {matchesGatewayKey,isLoopback,type GatewayAuth} from './gateway-auth.ts';
 import { randomUUID } from 'node:crypto';
@@ -15,8 +16,9 @@ import {
 } from '../../../packages/domain/src/publication.ts';
 import {DEMO_WORKSPACE,MemoryPublicationStore,StoreFailure,decodeCursor,type DemoPublicationStore} from './demo-store.ts';
 
-type ApiErrorCode = 'AUTH_INVALID' | 'AUTH_REQUIRED' | 'AUTH_EXISTS' | 'AUTH_LIMIT' | 'AUTH_UNAVAILABLE' | 'SESSION_CHANGED' | 'INVALID_REQUEST' | 'IDEMPOTENCY_CONFLICT' | 'NOT_FOUND' | 'CAPACITY_EXCEEDED' | 'PAYLOAD_TOO_LARGE' | 'UNSUPPORTED_MEDIA_TYPE' | 'FORBIDDEN_HOST' | 'CONSENT_EXPIRED' | 'STORE_UNAVAILABLE' | 'INTERNAL_ERROR';
+type ApiErrorCode = 'OAUTH_INVALID' | 'OAUTH_STATE_INVALID' | 'OAUTH_UNAVAILABLE' | 'AUTH_INVALID' | 'AUTH_REQUIRED' | 'AUTH_EXISTS' | 'AUTH_LIMIT' | 'AUTH_UNAVAILABLE' | 'SESSION_CHANGED' | 'INVALID_REQUEST' | 'IDEMPOTENCY_CONFLICT' | 'NOT_FOUND' | 'CAPACITY_EXCEEDED' | 'PAYLOAD_TOO_LARGE' | 'UNSUPPORTED_MEDIA_TYPE' | 'FORBIDDEN_HOST' | 'CONSENT_EXPIRED' | 'STORE_UNAVAILABLE' | 'INTERNAL_ERROR';
 const messages: Record<ApiErrorCode, string> = {
+  OAUTH_INVALID:'Solicitud de conexión inválida.', OAUTH_STATE_INVALID:'La autorización venció, cambió o ya fue utilizada.', OAUTH_UNAVAILABLE:'El servicio de conexiones no está disponible.',
   AUTH_INVALID:'Datos de acceso inválidos.', AUTH_REQUIRED:'Inicia sesión para continuar.', AUTH_EXISTS:'No se pudo crear esa cuenta.', AUTH_LIMIT:'Demasiados intentos. Espera antes de continuar.', AUTH_UNAVAILABLE:'El servicio de acceso no está disponible.', SESSION_CHANGED:'La sesión cambió. Vuelve a abrir tu espacio de trabajo.',
   INVALID_REQUEST: 'Revisá los datos, destinos y consentimiento.',
   IDEMPOTENCY_CONFLICT: 'La misma clave ya identifica otra solicitud.',
@@ -51,6 +53,7 @@ class SafeFilter implements ExceptionFilter {
     const response=host.switchToHttp().getResponse<Response>();
     let status=500,code:ApiErrorCode='INTERNAL_ERROR';
     if(exception instanceof DemoHttpError){status=exception.getStatus();code=exception.code;}
+    else if(exception instanceof OAuthError){code=exception.code;status={OAUTH_INVALID:400,OAUTH_STATE_INVALID:409,OAUTH_UNAVAILABLE:503}[code];}
     else if(exception instanceof AuthError){code=exception.code;status={AUTH_INVALID:400,AUTH_REQUIRED:401,AUTH_EXISTS:409,AUTH_LIMIT:429,AUTH_UNAVAILABLE:503,SESSION_CHANGED:409}[code];}
     else if(exception instanceof StoreFailure){status=exception.code==='CONSENT_EXPIRED'?400:503;code=exception.code;}
     else if(exception instanceof HttpException){status=exception.getStatus();code=errorForStatus(status);}
@@ -86,11 +89,12 @@ function parseRequest(body: unknown,workspaceId:string): Request {
   });
   return {workspaceId,mediaId:body.assetId,mediaSha256:body.assetSha256,targets};
 }
-const STORE=Symbol('DEMO_PUBLICATION_STORE'),AUTH=Symbol('DEMO_AUTH_STORE');
+const STORE=Symbol('DEMO_PUBLICATION_STORE'),AUTH=Symbol('DEMO_AUTH_STORE'),OAUTH=Symbol('DEMO_OAUTH_STORE');
 @Injectable()
 class DemoService implements OnModuleDestroy {
-  constructor(@Inject(STORE) private readonly store:DemoPublicationStore,@Inject(AUTH) private readonly auth:PostgresAuthStore|null){}
+  constructor(@Inject(STORE) private readonly store:DemoPublicationStore,@Inject(AUTH) private readonly auth:PostgresAuthStore|null,@Inject(OAUTH) private readonly oauth:PostgresOAuthStore|null){}
   async workspace(token:unknown,expected:unknown){if(!this.auth){if(token!==undefined||expected!==undefined)throw new AuthError('AUTH_REQUIRED');return DEMO_WORKSPACE;}const user=await this.auth.session(token);if(expected!==user.workspaceId)throw new AuthError('SESSION_CHANGED');return user.workspaceId;}
+  async oauthContext(token:unknown,expected:unknown){if(!this.oauth)throw new DemoHttpError('NOT_FOUND',404);const who=await this.requireAuth().session(token);if(who.workspaceId!==expected)throw new AuthError('SESSION_CHANGED');return {store:this.oauth,who};}
   requireAuth(){if(!this.auth)throw new DemoHttpError('NOT_FOUND',404);return this.auth;}
   async create(body:unknown,key:unknown,token:unknown,expected:unknown){
     if(typeof key!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(key))invalid();
@@ -110,7 +114,7 @@ class DemoService implements OnModuleDestroy {
     try{return await this.store.list(await this.workspace(token,expected),limit===undefined?20:Number(limit),decodeCursor(cursor))}catch(e){if(e instanceof DomainError)invalid();throw e;}
   }
   async health(){await this.store.health();return {status:'ok',mode:'simulation',integrationsEnabled:false};}
-  async onModuleDestroy(){await this.store.close();await this.auth?.close();}
+  async onModuleDestroy(){await this.store.close();await this.auth?.close();await this.oauth?.close();}
 }
 
 @Controller('v1')
@@ -124,14 +128,19 @@ class DemoController {
   @Post('demo/auth/login') @HttpCode(200) login(@Body() body:unknown,@Headers('x-social-session') token:unknown){return this.service.requireAuth().login(body,token);}
   @Get('demo/auth/session') session(@Headers('x-social-session') token:unknown){return this.service.requireAuth().session(token);}
   @Post('demo/auth/logout') @HttpCode(200) async logout(@Headers('x-social-session') token:unknown,@Headers('x-social-workspace-view') expected:unknown){await this.service.workspace(token,expected);await this.service.requireAuth().logout(token);return {ok:true};}
+  @Get('demo/oauth/connections') async connections(@Headers('x-social-session') token:unknown,@Headers('x-social-workspace-view') expected:unknown){const {store,who}=await this.service.oauthContext(token,expected);return {simulation:true,connections:await store.list(who,token)};}
+  @Post('demo/oauth/:provider/begin') @HttpCode(200) async begin(@Param('provider') provider:string,@Headers('x-social-session') token:unknown,@Headers('x-social-workspace-view') expected:unknown){const {store,who}=await this.service.oauthContext(token,expected);return store.begin(who,token,provider);}
+  @Post('demo/oauth/:provider/finish') @HttpCode(200) async finish(@Param('provider') provider:string,@Body() body:unknown,@Headers('x-social-session') token:unknown,@Headers('x-social-workspace-view') expected:unknown){const {store,who}=await this.service.oauthContext(token,expected);return store.finish(who,token,provider,body);}
+  @Post('demo/oauth/:provider/disconnect') @HttpCode(200) async disconnect(@Param('provider') provider:string,@Headers('x-social-session') token:unknown,@Headers('x-social-workspace-view') expected:unknown){const {store,who}=await this.service.oauthContext(token,expected);return store.disconnect(who,token,provider);}
 }
 
 @Module({controllers:[DemoController]})
 class AppModule {}
 
-export async function createApplication(store:DemoPublicationStore=new MemoryPublicationStore(),gateway?:GatewayAuth,auth:PostgresAuthStore|null=null){
+export async function createApplication(store:DemoPublicationStore=new MemoryPublicationStore(),gateway?:GatewayAuth,auth:PostgresAuthStore|null=null,oauth:PostgresOAuthStore|null=null){
+  if(oauth&&!auth)throw new Error('OAuth demo requires authenticated mode');
   if(auth&&!gateway)throw new Error('Authenticated demo requires private gateway');
-  const app=await NestFactory.create({module:AppModule,providers:[DemoService,{provide:STORE,useValue:store},{provide:AUTH,useValue:auth}]},{logger:false,bodyParser:false,abortOnError:false});
+  const app=await NestFactory.create({module:AppModule,providers:[DemoService,{provide:STORE,useValue:store},{provide:AUTH,useValue:auth},{provide:OAUTH,useValue:oauth}]},{logger:false,bodyParser:false,abortOnError:false});
   app.getHttpAdapter().getInstance().disable('x-powered-by');
   // This development-only API defaults to loopback; keyed container mode remains private. It stores only simulation results,
   // uses no social credentials, and accepts no user-defined hosts/account IDs.
