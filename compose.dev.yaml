@@ -1,0 +1,41 @@
+# Apply explicitly: docker compose -f compose.yaml -f compose.dev.yaml up --build --watch
+services:
+  web:
+    build:
+      target: development
+    read_only: false
+    mem_limit: 1536m
+    develop:
+      watch:
+        - action: sync
+          path: ./apps/web/app
+          target: /app/app
+        - action: sync
+          path: ./apps/web/lib
+          target: /app/lib
+        - action: sync
+          path: ./apps/web/public
+          target: /app/public
+        - action: rebuild
+          path: ./apps/web/package.json
+        - action: rebuild
+          path: ./apps/web/package-lock.json
+        - action: rebuild
+          path: ./apps/web/next.config.mjs
+        - action: rebuild
+          path: ./apps/web/tsconfig.json
+  api:
+    develop:
+      watch:
+        - action: rebuild
+          path: ./apps/api/src
+        - action: rebuild
+          path: ./apps/api/package.json
+        - action: rebuild
+          path: ./apps/api/package-lock.json
+        - action: rebuild
+          path: ./apps/api/tsconfig.json
+        - action: rebuild
+          path: ./package.json
+        - action: rebuild
+          path: ./packages/domain/src

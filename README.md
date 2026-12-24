@@ -23,6 +23,14 @@ npm run start:api
 
 Ver http://127.0.0.1:3001/v1/health. Documentación de [API local y ejemplo](apps/api/README.md). La API no se debe exponer a Internet.
 
+## Docker
+
+```bash
+docker compose up --build -d --wait
+```
+
+Abrir http://127.0.0.1:3000. El runtime mantiene la API de simulación aislada y no publica su puerto. Ver [Docker: desarrollo, seguridad y smoke tests](docs/DOCKER.md) para el modo watch y diagnóstico.
+
 ## QA local
 
 ```bash
@@ -63,6 +71,7 @@ Para E2E, si no se usa el Chromium administrado por Playwright, configurar `CHRO
 - [Seguridad, amenazas y gates](docs/SECURITY-THREAT-MODEL.md)
 - [QA de seguridad](docs/QA-SECURITY-RESULTS.md)
 - [Endurecimiento de vista previa](docs/QA-MEDIA-PREVIEW.md)
+- [Revisión de seguridad Next.js](docs/NEXT-SECURITY-REVIEW.md)
 - [Reportar vulnerabilidades de forma privada](SECURITY.md)
 - [Errores, reintentos y reconciliación](docs/ERROR-HANDLING.md)
 - [Procedimientos operativos](docs/OPERATIONS-RUNBOOK.md)
