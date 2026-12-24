@@ -1,7 +1,11 @@
 'use client';
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { Icon, type IconName } from './icons';
-import { PLATFORMS, PLATFORM_INFO, DEMO_HISTORY_KEY, emptyCaptions, validateFile, validateMedia, validateComposer, makeBatch, settleTarget, retryTarget, getBatchState, parseHistory, formatDuration, type Platform, type Media, type Batch, type Scenario, type Target } from '../lib/demo';
+import { Onboarding } from './onboarding';
+import { ONBOARDING_KEY, newGuide, restoreGuide, advanceGuide, backGuide, skipGuide, reopenGuide, toggleGuideDestination, type GuideState } from '../lib/onboarding';
+import { useLocalHistory } from '../lib/local-history';
+import { createLocalPreviewUrl } from '../lib/media-preview';
+import { PLATFORMS, PLATFORM_INFO, emptyCaptions, validateFile, validateMedia, validateComposer, makeBatch, settleTarget, retryTarget, getBatchState, formatDuration, type Platform, type Media, type Batch, type Scenario, type Target } from '../lib/demo';
 
 type Section = 'compose'|'history'|'accounts';
 
@@ -22,8 +26,10 @@ const brand = (platform:Platform) => <span className={`platform-icon ${platform}
 
 export default function SocialPublish() {
   const [section,setSection] = useState<Section>('compose');
-  const [history,setHistory] = useState<Batch[]>([]);
-  const [hydrated,setHydrated] = useState(false);
+  const [guide,setGuide] = useState<GuideState|null>(null);
+  const [guideReopened,setGuideReopened] = useState(false);
+  const {history,warning:historyWarning,ready:historyReady,mutate:changeHistory,dismissWarning:clearHistoryWarning,markActive,clearActive} = useLocalHistory();
+  const [guideStorageWarning,setGuideStorageWarning] = useState('');
   const [file,setFile] = useState<File|null>(null);
   const [videoUrl,setVideoUrl] = useState('');
   const [media,setMedia] = useState<Media|null>(null);
@@ -49,16 +55,22 @@ export default function SocialPublish() {
   const timers=useRef<ReturnType<typeof setTimeout>[]>([]);
   const reviewRef=useRef<HTMLDivElement|null>(null);
   const previousFocus=useRef<HTMLElement|null>(null);
+  const guideBeforeReopen=useRef<GuideState|null>(null);
 
   useEffect(()=> {
-    try { setHistory(parseHistory(localStorage.getItem(DEMO_HISTORY_KEY))); } catch {}
-    setHydrated(true);
+    let restoredGuide=newGuide();
+    try {restoredGuide=restoreGuide(localStorage.getItem(ONBOARDING_KEY));} catch {setGuideStorageWarning('No pudimos leer la guía guardada. Puedes continuar en esta pestaña.');}
+    setGuide(restoredGuide);
+    if(restoredGuide.status==='completed'){
+      setSelected([...restoredGuide.destinations]);
+      if(restoredGuide.destinations.length)setPreviewPlatform(restoredGuide.destinations[0]);
+    }
     return ()=> { if(currentUrl.current)URL.revokeObjectURL(currentUrl.current); timers.current.forEach(clearTimeout); };
   },[]);
   useEffect(()=> {
-    if (!hydrated) return;
-    try {localStorage.setItem(DEMO_HISTORY_KEY,JSON.stringify(history.slice(0,50)));} catch {}
-  },[hydrated,history]);
+    if(!guide)return;
+    try {localStorage.setItem(ONBOARDING_KEY,JSON.stringify(guide));} catch {setGuideStorageWarning('No pudimos guardar el progreso de la guía. Puedes continuar en esta pestaña.');}
+  },[guide]);
   useEffect(()=> {
     if (review) {
       previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -93,11 +105,11 @@ export default function SocialPublish() {
     const validation=validateFile(chosen);
     if(validation){setFileError(validation);return;}
     const generation=uploadGeneration.current;
-    const url=URL.createObjectURL(chosen);
-    currentUrl.current=url;setFile(chosen);setVideoUrl(url);setLoadingMedia(true);
-    const v=document.createElement('video');
-    v.preload='metadata';
     try{
+      const url=createLocalPreviewUrl(chosen,window.location.origin);
+      currentUrl.current=url;setFile(chosen);setVideoUrl(url);setLoadingMedia(true);
+      const v=document.createElement('video');
+      v.preload='metadata';
       const nextMedia=await new Promise<Media>((resolve,reject)=>{
         const timer=setTimeout(()=>{cleanup();reject(new Error('El video tardó demasiado en cargar.'));},10000);
         function cleanup(){clearTimeout(timer);v.onloadedmetadata=null;v.onerror=null;v.removeAttribute('src');v.load();}
@@ -138,27 +150,54 @@ export default function SocialPublish() {
   }
   function closeReview(){setReview(false);setConsent(false);inReview.current=false;}
   function scheduleResult(id:string,platform:Platform,delay:number){
-    const timer=setTimeout(()=>setHistory(old=>old.map(b=>b.id===id?settleTarget(b,platform):b)),delay);
+    const timer=setTimeout(()=>{void changeHistory(old=>old.map(b=>b.id===id?settleTarget(b,platform):b));},delay);
     timers.current.push(timer);
   }
   function confirm(){
-    if(!media||!consent||!inReview.current||errors.length)return;
+    if(!historyReady||!media||!consent||!inReview.current||errors.length)return;
     inReview.current=false;
     const id=crypto.randomUUID();
     const batch=makeBatch(id,media,selected,caption,overrides,scenario,new Date().toISOString());
-    setHistory(old=>[batch,...old].slice(0,50));
-    batch.targets.forEach((t,i)=>scheduleResult(id,t.platform,550+i*350));
+    void changeHistory(old=>{markActive(batch.id);return [batch,...old];}).then(ok=>{if(ok)batch.targets.forEach((t,i)=>scheduleResult(id,t.platform,550+i*350));});
     closeReview();clearFile();setCaption('');setOverrides(emptyCaptions());setActiveCaption('base');setAttempted(false);
     setSection('history');setExpanded(id);setNotice('Simulación iniciada. No se ha enviado contenido a ninguna red.');
   }
   function retry(batch:Batch,platform:Platform){
     const target=batch.targets.find(t=>t.platform===platform);
     if(!target||target.status!=='retryable') return;
-    setHistory(old=>old.map(b=>b.id===batch.id?retryTarget(b,platform):b));
-    scheduleResult(batch.id,platform,800);setNotice(`Reintentando únicamente ${PLATFORM_INFO[platform].name} en la simulación.`);
+    let scheduled=false;
+    void changeHistory(old=>old.map(b=>{
+      if(b.id!==batch.id)return b;const current=b.targets.find(t=>t.platform===platform);
+      if(current?.status!=='retryable')return b;
+      const updated=retryTarget(b,platform);
+      if(updated.targets.some(t=>t.platform===platform&&t.status==='processing')){scheduled=true;markActive(b.id);}
+      return updated;
+    })).then(ok=>{if(ok&&scheduled){scheduleResult(batch.id,platform,800);setNotice(`Reintentando únicamente ${PLATFORM_INFO[platform].name} en la simulación.`);}});
   }
   function navigate(next:Section){setSection(next);setNotice('');setClearWarning(false);}
   const title = section==='compose'?'Nueva publicación':section==='history'?'Historial de publicaciones':'Cuentas y conexiones';
+  function guideNext(){
+    if(!guide)return;
+    const next=advanceGuide(guide);
+    if(next.status==='completed'&&!guideReopened){
+      setSelected([...next.destinations]);
+      if(next.destinations.length)setPreviewPlatform(next.destinations[0]);
+    }
+    setGuide(next);
+    if(next.status==='completed'){setGuideReopened(false);guideBeforeReopen.current=null;}
+  }
+  function guideSkip(){
+    if(!guide)return;
+    setGuide(guideReopened&&guideBeforeReopen.current?guideBeforeReopen.current:skipGuide(guide));
+    guideBeforeReopen.current=null;setGuideReopened(false);
+  }
+  function showGuide(){
+    if(review)closeReview();
+    guideBeforeReopen.current=guide;
+    setGuideReopened(true);setGuide(old=>reopenGuide(old??newGuide()));
+  }
+  if(!guide||!historyReady)return <main className="guide-loader" aria-label="Cargando SocialPublish"><span className="guide-brand-icon"><Icon name="sparkles"/></span><strong>SocialPublish.</strong></main>;
+  if(guide.status==='in_progress')return <Onboarding state={guide} onNext={guideNext} onBack={()=>setGuide(old=>old?backGuide(old):old)} onSkip={guideSkip} onToggle={p=>setGuide(old=>old?toggleGuideDestination(old,p):old)} reopened={guideReopened} storageWarning={guideStorageWarning}/>;
 
   return <div className="shell">
     <aside className="sidebar">
@@ -170,6 +209,7 @@ export default function SocialPublish() {
       <p className="nav-label">WORKSPACE</p>
       <nav aria-label="Navegación principal" className="nav">
         {navs.map(n=><button key={n.key} onClick={()=>navigate(n.key)} className={`nav-button ${section===n.key?'active':''}`} aria-label={n.label} aria-current={section===n.key?'page':undefined}><Icon name={n.icon}/><span>{n.label}</span>{section===n.key&&<span className="nav-active-dot"/>}</button>)}
+        <button className="nav-button guide-nav-button" onClick={showGuide} aria-label="Abrir guía de inicio"><Icon name="sparkles"/><span>Guía de inicio</span></button>
       </nav>
       <div className="sidebar-divider"/>
       <p className="nav-label">PLATAFORMAS</p>
@@ -185,6 +225,8 @@ export default function SocialPublish() {
       <header className="topbar"><div className="mobile-brand"><span className="brand-mark">S</span><strong>SocialPublish.</strong></div><div className="crumb"><span>Workspace</span><Icon name="chevron"/><strong>{title}</strong></div><div className="topbar-right"><span className="demo-tag"><span/> MODO DEMO</span><span className="top-date"><Icon name="shield"/> Privado y local</span></div></header>
       <div className="content">
         <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/>{section==='compose'?'CREACIÓN MULTIPLATAFORMA':section==='history'?'CENTRO DE ACTIVIDAD':'CONFIGURACIÓN'}</div><h1>{title}<span>.</span></h1><p>{section==='compose'?'Un solo video. Tres redes. Todo bajo tu control.':section==='history'?'Revisa el resultado de cada destino y resuelve problemas sin duplicar publicaciones.':'Explora cómo se vincularán las redes a tu espacio de trabajo.'}</p></div>{section!=='compose'?<button className="primary-button top-action" onClick={()=>navigate('compose')}><Icon name="plus"/> Crear publicación</button>:<button className="primary-button top-action compose-top-action" aria-label="Abrir revisión" onClick={openReview} disabled={loadingMedia}><Icon name="eye"/> Revisar publicación <Icon name="arrow"/></button>}</div>
+        {historyWarning&&<div className="error-box" role="alert"><Icon name="alert"/>{historyWarning}<button className="icon-button" onClick={clearHistoryWarning} aria-label="Cerrar aviso de historial"><Icon name="close"/></button></div>}
+        {guideStorageWarning&&<div className="error-box" role="alert"><Icon name="alert"/>{guideStorageWarning}<button className="icon-button" onClick={()=>setGuideStorageWarning('')} aria-label="Cerrar aviso de guía"><Icon name="close"/></button></div>}
         {notice&&<div className="notice" role="status"><Icon name="check"/>{notice}<button className="icon-button" onClick={()=>setNotice('')} aria-label="Cerrar aviso"><Icon name="close"/></button></div>}
         {section==='compose'&&<>
           <div className="progress-strip" aria-label="Pasos de la publicación">
@@ -231,7 +273,7 @@ export default function SocialPublish() {
         {section==='history'&&<>
           <div className="stat-grid"><Stat icon="history" value={history.length} label="Publicaciones demo" tone="purple"/><Stat icon="check" value={completed} label="Destinos listos" tone="green"/><Stat icon="clock" value={pending} label="Procesando" tone="blue"/><Stat icon="alert" value={attention} label="Requieren atención" tone="orange"/></div>
           <section className="card history-card"><div className="card-title"><div><span className="section-number">ACTIVIDAD</span><h2>Publicaciones recientes</h2><p>Solo historial local de simulaciones.</p></div>{history.length>0&&<button className="text-button danger-text" onClick={()=>setClearWarning(true)}>Limpiar historial</button>}</div>
-          {clearWarning&&<div className="confirm-clear" role="alert"><span>¿Eliminar el historial de este navegador? No se afectará ninguna red externa.</span><button className="secondary-button" onClick={()=>setClearWarning(false)}>Cancelar</button><button className="danger-button" onClick={()=>{timers.current.forEach(clearTimeout);timers.current=[];setHistory([]);setClearWarning(false);setExpanded(null);}}>Eliminar</button></div>}
+          {clearWarning&&<div className="confirm-clear" role="alert"><span>¿Eliminar el historial de este navegador? No se afectará ninguna red externa.</span><button className="secondary-button" onClick={()=>setClearWarning(false)}>Cancelar</button><button className="danger-button" onClick={()=>{timers.current.forEach(clearTimeout);timers.current=[];clearActive();void changeHistory(()=>[]);setClearWarning(false);setExpanded(null);}}>Eliminar</button></div>}
           {history.length===0?<div className="empty-state"><span className="empty-icon"><Icon name="history"/></span><h3>Tu historial empieza aquí</h3><p>Una vez que simules una publicación, sus destinos y estados aparecerán en esta vista.</p><button className="primary-button" onClick={()=>navigate('compose')}><Icon name="plus"/> Nueva publicación</button></div>:<div className="history-list">{history.map(batch=>{
             const state=getBatchState(batch), isOpen=expanded===batch.id;
             return <article key={batch.id} className="batch"><button className="batch-header" aria-expanded={isOpen} onClick={()=>setExpanded(isOpen?null:batch.id)}><span className="batch-icon"><Icon name="film"/></span><span className="batch-name"><strong>{batch.title}</strong><small>{new Date(batch.when).toLocaleString('es',{dateStyle:'medium',timeStyle:'short'})} · simulación</small></span><span className="batch-platforms">{batch.targets.map(t=><span key={t.platform}>{brand(t.platform)}</span>)}</span><span className={`status-pill ${state.tone}`}><span/>{state.label}</span><Icon name="chevron" className={isOpen?'rotate':''}/></button>

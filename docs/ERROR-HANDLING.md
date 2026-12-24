@@ -33,7 +33,7 @@ La interfaz puede traducir por código y presentar ayuda específica sin interpr
 | DESTINATION_NOT_FOUND / INVALID_TRANSITION / INVALID_REMOTE_RESULT / REMOTE_RECEIPT_MISMATCH / REMOTE_MODE_MISMATCH | 409 o 422 en operación interna; no exponer detalles de otra cuenta | Registrar conflicto interno, conservar estado existente, reconciliar si procede. |
 | INVALID_CLOCK / INVALID_EXECUTION_OPTIONS | 500 (error de configuración interna) | No iniciar envío; corregir configuración. |
 
-Los códigos de entregas (`Delivery.errorCode`) son distintos de los errores de entrada. Un lote aceptado puede devolver éxito HTTP aun si el envío de una red resulta fallido o necesita acción. Consultar estados de cada destino.
+El adaptador HTTP demo añade códigos de límite/seguridad: `FORBIDDEN_HOST` (403), `UNSUPPORTED_MEDIA_TYPE` (415), `CONSENT_EXPIRED` (400), `PAYLOAD_TOO_LARGE` (413), `CAPACITY_EXCEEDED` (503). No se exponen cuerpos de proveedor; errores de formato, charset o encoding se clasifican antes de la simulación. Los códigos de entregas (`Delivery.errorCode`) son distintos de los errores de entrada. Un lote aceptado puede devolver éxito HTTP aun si el envío de una red resulta fallido o necesita acción. Consultar estados de cada destino.
 
 ### Guardrails locales, NO límites oficiales de plataformas
 

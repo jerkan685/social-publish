@@ -13,35 +13,47 @@ import {
   type Batch, type Platform, type Publisher, type Request
 } from '../../../packages/domain/src/publication.ts';
 
-type ApiErrorCode = 'INVALID_REQUEST' | 'IDEMPOTENCY_CONFLICT' | 'NOT_FOUND' | 'CAPACITY_EXCEEDED' | 'PAYLOAD_TOO_LARGE' | 'INTERNAL_ERROR';
+type ApiErrorCode = 'INVALID_REQUEST' | 'IDEMPOTENCY_CONFLICT' | 'NOT_FOUND' | 'CAPACITY_EXCEEDED' | 'PAYLOAD_TOO_LARGE' | 'UNSUPPORTED_MEDIA_TYPE' | 'FORBIDDEN_HOST' | 'CONSENT_EXPIRED' | 'INTERNAL_ERROR';
 const messages: Record<ApiErrorCode, string> = {
   INVALID_REQUEST: 'Revisá los datos, destinos y consentimiento.',
   IDEMPOTENCY_CONFLICT: 'La misma clave ya identifica otra solicitud.',
   NOT_FOUND: 'No se encontró la publicación.',
   CAPACITY_EXCEEDED: 'La capacidad de la demo está completa. Reiniciá la demo.',
   PAYLOAD_TOO_LARGE: 'El cuerpo de solicitud supera el límite.',
+  UNSUPPORTED_MEDIA_TYPE: 'Usá JSON UTF-8 sin compresión para esta API local.',
+  FORBIDDEN_HOST: 'La API de demostración solo admite acceso local.',
+  CONSENT_EXPIRED: 'La confirmación venció. Revisá y confirmá nuevamente.',
   INTERNAL_ERROR: 'No pudimos procesar la solicitud.'
 };
 class DemoHttpError extends HttpException {
   constructor(readonly code: ApiErrorCode, status: number) { super(messages[code], status); }
 }
 function invalid(): never { throw new DemoHttpError('INVALID_REQUEST',400); }
+const CONSENT_MAX_AGE_MS=15*60_000;
+function errorForStatus(status:number):ApiErrorCode{
+  switch(status){case 404:return 'NOT_FOUND';case 413:return 'PAYLOAD_TOO_LARGE';case 415:return 'UNSUPPORTED_MEDIA_TYPE';default:return status>=400&&status<500?'INVALID_REQUEST':'INTERNAL_ERROR';}
+}
+function sendError(response:Response,status:number,code:ApiErrorCode){
+  if(!response.headersSent)response.status(status).json({error:{code,message:messages[code],requestId:response.getHeader('X-Request-Id')??randomUUID()}});
+}
+function allowedLocalHost(host:unknown):boolean{
+  if(typeof host!=='string')return false;
+  const m=/^(?:localhost|127\.0\.0\.1)(?::(\d{1,5}))?$/i.exec(host);
+  return !!m&&(!m[1]||(Number(m[1])>=1&&Number(m[1])<=65535));
+}
 
 @Catch()
 class SafeFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost) {
-    const ctx = host.switchToHttp(), request = ctx.getRequest<ExpressRequest>(), response = ctx.getResponse<Response>();
-    let status = 500, code: ApiErrorCode = 'INTERNAL_ERROR';
-    if (exception instanceof DemoHttpError) { status = exception.getStatus(); code = exception.code; }
-    else if (exception instanceof HttpException) {
-      status = exception.getStatus();
-      if (status === 400) code = 'INVALID_REQUEST';
-      if (status === 404) code = 'NOT_FOUND';
-      if (status === 413) code = 'PAYLOAD_TOO_LARGE';
-    } else if (typeof exception === 'object' && exception !== null && 'status' in exception && exception.status === 413) {
-      status = 413; code = 'PAYLOAD_TOO_LARGE';
+    const response=host.switchToHttp().getResponse<Response>();
+    let status=500,code:ApiErrorCode='INTERNAL_ERROR';
+    if(exception instanceof DemoHttpError){status=exception.getStatus();code=exception.code;}
+    else if(exception instanceof HttpException){status=exception.getStatus();code=errorForStatus(status);}
+    else if(typeof exception==='object'&&exception!==null&&'status' in exception&&
+      typeof exception.status==='number'&&[400,413,415].includes(exception.status)){
+      status=exception.status;code=errorForStatus(status);
     }
-    if (!response.headersSent) response.status(status).json({ error: { code, message: messages[code], requestId: request.res?.getHeader('X-Request-Id') ?? randomUUID() }});
+    sendError(response,status,code);
   }
 }
 
@@ -56,6 +68,7 @@ function parseRequest(body: unknown): Request {
       !Number.isFinite(Date.parse(body.consentedAt)) || Date.parse(body.consentedAt) > Date.now() ||
       !Array.isArray(body.targets) || body.targets.length<1 || body.targets.length>3) invalid();
   const consentedAt = body.consentedAt;
+  if(new Date(consentedAt).toISOString()!==(consentedAt.includes('.')?consentedAt:consentedAt.replace(/Z$/,'.000Z')))invalid();
   const seen = new Set<Platform>();
   const targets = body.targets.map((target: unknown) => {
     if (!object(target)) invalid();
@@ -80,7 +93,12 @@ class DemoService {
   async create(body: unknown, key: unknown) {
     if (typeof key !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(key)) invalid();
     const request = parseRequest(body);
-    if (!this.#keys.has(key) && this.#keys.size>=200) throw new DemoHttpError('CAPACITY_EXCEEDED',503);
+    // A new simulation needs fresh explicit consent. Replays of the same key and
+    // canonical payload remain idempotent even after the confirmation window expires.
+    if (!this.#keys.has(key)) {
+      if(Date.now()-Date.parse(request.targets[0].consentedAt)>CONSENT_MAX_AGE_MS)throw new DemoHttpError('CONSENT_EXPIRED',400);
+      if(this.#keys.size>=200)throw new DemoHttpError('CAPACITY_EXCEEDED',503);
+    }
     let batch: Batch;
     try { batch=this.#store.create(request,key); } catch (error) {
       // Only known safe classifications cross the HTTP boundary; raw errors never do.
@@ -118,15 +136,25 @@ class AppModule {}
 
 export async function createApplication(){
   const app=await NestFactory.create(AppModule,{logger:false,bodyParser:false,abortOnError:false});
+  app.getHttpAdapter().getInstance().disable('x-powered-by');
   // This development-only API intentionally binds loopback, stores memory-only,
   // uses no social credentials, and accepts no user-defined hosts/account IDs.
   app.use((req:ExpressRequest,res:Response,next:()=>void)=>{
     res.setHeader('X-Request-Id',randomUUID());
     res.setHeader('Cache-Control','no-store');
     res.setHeader('X-Content-Type-Options','nosniff');
-    // Reject cross-origin and browser form submissions in local demo API.
-    if (req.method==='POST' && (req.headers.origin || !req.is('application/json'))) {
-      res.status(400).json({error:{code:'INVALID_REQUEST',message:messages.INVALID_REQUEST,requestId:res.getHeader('X-Request-Id')}}); return;
+    res.setHeader('X-Frame-Options','DENY');
+    res.setHeader('Referrer-Policy','no-referrer');
+    res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()');
+    res.setHeader('Content-Security-Policy',"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+    // Local-only prototype: verify authority, reject cross-site browser requests,
+    // including reads. A future authenticated deployment needs its own gateway.
+    if(!allowedLocalHost(req.headers.host)){sendError(res,403,'FORBIDDEN_HOST');return;}
+    if(req.headers.origin!==undefined||req.headers['sec-fetch-site']==='cross-site'){sendError(res,400,'INVALID_REQUEST');return;}
+    if(req.method==='POST') {
+      const media=req.headers['content-type'],encoding=req.headers['content-encoding'];
+      if(typeof media!=='string'||!/^application\/json(?:\s*;|$)/i.test(media)||
+         (encoding!==undefined&&encoding.toLowerCase()!=='identity')) {sendError(res,415,'UNSUPPORTED_MEDIA_TYPE');return;}
     }
     next();
   });

@@ -8,6 +8,7 @@ description: Design and implement SocialPublish's responsive Next.js/React dashb
 Read product decisions in `docs/ARCHITECTURE.md`, design/acceptance in `docs/MASTER-PLAN.md` and UI cases in `docs/QA-TEST-PLAN.md`.
 
 - Design a Spanish-first responsive workflow: upload/select video → configure platforms and captions → preview and review → explicit confirm → separate delivery results. Desktop can use side-by-side preview and controls; mobile stacks sections with an accessible action bar and visible errors.
+- For onboarding, use four optional, resumable steps; never mark a network connected by selecting a preference. Each OAuth authorization remains independent; offer skip and reopening without deleting a draft.
 - Keep one source video and individual target identities, captions, privacy/mode and warning. Show real account name when authorized (otherwise indicate demo or disconnected). Preserve draft when navigating and distinguish unsaved changes, upload in progress, failure and complete.
 - Prefer a coherent product design (typographic hierarchy, consistent spacing, color tokens, restrained shadows, purposeful empty/loading states), not stock cards with random decoration. Distinguish statuses by readable text/icons, not color only. Design components for loading, disabled, invalid, active and keyboard focus.
 - Preview local video via object URL and revoke on replacement/unmount; never upload or publish on mere selection. For server upload, show byte progress, cancellation and genuine state rather than invented percentages.

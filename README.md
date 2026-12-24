@@ -13,7 +13,7 @@ npm run install:apps
 npm run dev:web
 ```
 
-Abrir http://localhost:3000. Seleccionar un video propio desde el equipo, editar textos, elegir destinos, revisar consentimiento y simular publicaciones. Los datos de la demo son ficticios; no se suben videos a ninguna red.
+Abrir http://localhost:3000. En la primera visita aparece una guía de cuatro pasos con selección independiente por red; es opcional, recuerda el progreso en este navegador y se puede reabrir desde Guía de inicio. Seleccionar un video propio desde el equipo, editar textos, elegir destinos, revisar consentimiento y simular publicaciones. Los datos de la demo son ficticios; no se suben videos a ninguna red.
 
 En otra terminal para ejecutar la API local de referencia:
 
@@ -31,11 +31,11 @@ npm run demo      # simulación sin redes
 npm run test:api  # compilación y HTTP real en loopback
 npm run test:web  # pruebas del frontend
 npm run build:web # Next.js producción
-npm run test:all  # dominio, API, web, build y documentación
+npm run test:all  # dominio, API, web, build, documentación y security preflight
 npm run test:browser # E2E Chromium; requiere FFmpeg y navegador instalado tras build web
 ```
 
-Para E2E, si no se usa el Chromium administrado por Playwright, configurar `CHROMIUM_PATH` con un ejecutable compatible; ver [comandos y requisitos del frontend](apps/web/README.md). Sin GitHub Actions por defecto. La matriz QA distingue pruebas ejecutadas, simulación y requisitos pendientes. No registrar tokens, medios de clientes ni secretos en el repositorio.
+Para E2E, si no se usa el Chromium administrado por Playwright, configurar `CHROMIUM_PATH` con un ejecutable compatible; ver [comandos y requisitos del frontend](apps/web/README.md). GitHub Actions QA autorizado en este repositorio público: pruebas locales en cada PR a main y push a main, sin credenciales de proveedor ni despliegue. La matriz QA distingue pruebas ejecutadas, simulación y requisitos pendientes. No registrar tokens, medios de clientes ni secretos en el repositorio.
 
 ## Arquitectura y decisiones
 
@@ -52,7 +52,18 @@ Para E2E, si no se usa el Chromium administrado por Playwright, configurar `CHRO
 - [Estado de implementación y límites](docs/IMPLEMENTATION-STATUS.md)
 - [Integraciones y limitaciones oficiales](docs/PLATFORM-APIS.md)
 - [Plan QA y casos de prueba](docs/QA-TEST-PLAN.md)
-- [Evidencia de pruebas de esta entrega](docs/QA-RESULTS.md)
+- [Evidencia de pruebas de la primera entrega](docs/QA-RESULTS.md)
+- [QA posterior al PR #1](docs/QA-POST-PR1.md)
+- [Flujo OAuth del panel](docs/OAUTH-UX-FLOW.md)
+- [Onboarding y criterios de cierre del MVP](docs/ONBOARDING-MVP-GATE.md)
+- [QA del onboarding](docs/QA-ONBOARDING.md)
+- [Auditoría ampliada de Playwright](docs/QA-PLAYWRIGHT-EXPANSION.md)
+- [QA y seguridad de la API local](docs/QA-API-HARDENING.md)
+- [Checklist de registro y revisión de TikTok](docs/TIKTOK-REVIEW-CHECKLIST.md)
+- [Seguridad, amenazas y gates](docs/SECURITY-THREAT-MODEL.md)
+- [QA de seguridad](docs/QA-SECURITY-RESULTS.md)
+- [Endurecimiento de vista previa](docs/QA-MEDIA-PREVIEW.md)
+- [Reportar vulnerabilidades de forma privada](SECURITY.md)
 - [Errores, reintentos y reconciliación](docs/ERROR-HANDLING.md)
 - [Procedimientos operativos](docs/OPERATIONS-RUNBOOK.md)
 - [Roadmap inicial](docs/ROADMAP.md)
