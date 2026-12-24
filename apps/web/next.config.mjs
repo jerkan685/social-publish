@@ -2,6 +2,9 @@
 const nextConfig = {
   // Keep standard local QA compatible with next start; the Docker build uses a minimal traced server.
   ...(process.env.SOCIAL_DOCKER_STANDALONE === '1' ? {output: 'standalone'} : {}),
+  // This app uses browser-local video preview and vector icons, not next/image.
+  // Disable the unused optimization endpoint, keeping its server-side attack surface closed.
+  images: {unoptimized: true, dangerouslyAllowSVG: false, remotePatterns: []},
   devIndicators: false,
   poweredByHeader: false,
   reactStrictMode: true,

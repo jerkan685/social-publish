@@ -62,9 +62,9 @@ docker compose logs --tail=100
 docker compose down
 ```
 
-Para modo dev, ejecutar con ambos archivos Compose y `node scripts/docker-smoke.mjs --development`. El smoke real verifica salud, usuario no root, aislamiento/red/puertos, rootfs, headers, carga de los assets SSR, estado de simulación y ausencia de compiladores/Playwright en runtime; registra el tamaño real de cada imagen. No es un test de OAuth ni proveedor.
+Para modo dev, ejecutar con ambos archivos Compose y `node scripts/docker-smoke.mjs --development`. El smoke real verifica salud, usuario no root, aislamiento/red/puertos, rootfs, headers, carga de los assets SSR, estado de simulación, cierre del optimizador de imágenes de Next y ausencia de compiladores/Playwright en runtime; registra el tamaño real de cada imagen. No es un test de OAuth ni proveedor.
 
-Primera ejecución de Docker CI: los **16/16 smoke checks de runtime** pasaron, con imágenes web 88.3 MiB y API 79.7 MiB. El modo dev reprodujo `EACCES` al crear `/app/.next/dev` porque el montaje tmpfs creó el directorio padre sin permisos para `node`; el Dockerfile prepara `.next/cache` como usuario `node` antes del montaje. La nueva ejecución debe confirmar la corrección.
+Primera ejecución de Docker CI: los **16/16 smoke checks de runtime** pasaron, con imágenes web 88.3 MiB y API 79.7 MiB. El modo dev reprodujo `EACCES` al crear `/app/.next/dev` porque el montaje tmpfs creó el directorio padre sin permisos para `node`; el Dockerfile prepara `.next/cache` como usuario `node` antes del montaje. La segunda ejecución confirmó la corrección: **16/16 runtime y 14/14 desarrollo**. Web dev 179.7 MiB; API 79.7 MiB.
 
 GitHub Actions `Docker QA` construye ambas configuraciones y ejecuta estos smoke tests sobre contenedores reales; no publica imágenes, no utiliza credenciales de proveedor y no despliega. Ver el resultado en el PR. El Docker daemon no está disponible en el entorno de desarrollo de esta entrega; diferenciar pruebas locales de la validación Docker realizada por CI.
 

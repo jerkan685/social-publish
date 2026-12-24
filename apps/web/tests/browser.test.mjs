@@ -564,3 +564,9 @@ test('QA-SEC-05 object URL creation failure gives a safe error without leaking b
   assert.equal(await page.locator('video').count(),0);assert.deepEqual(errors,[]);
  }finally{await context.close();}
 });
+
+// QA-SEC-04: avoid exposing an unused image processing endpoint in self-hosted mode.
+test('unused image optimizer is disabled and app remains available',async()=>{
+  assert.equal((await fetch(baseUrl)).status,200);
+  assert.equal((await fetch(baseUrl+'/_next/image')).status,404);
+});

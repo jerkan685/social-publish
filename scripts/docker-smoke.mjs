@@ -45,6 +45,8 @@ for(const asset of assets){
   assert((await r.arrayBuffer()).byteLength>0,`Empty static asset: ${asset}`);
 }
 check(`all ${assets.length} referenced Next static assets load`,()=>{});
+const optimizer=await fetch(base+'/_next/image',{signal:AbortSignal.timeout(5000)});
+check('unused Next image optimizer is disabled',()=>assert.equal(optimizer.status,404));
 const health=JSON.parse(runNode('api',"fetch('http://127.0.0.1:3001/v1/health').then(async r=>{if(!r.ok)process.exit(1);console.log(JSON.stringify(await r.json()))}).catch(()=>process.exit(1))"));
 check('API simulated health explicitly disables integrations',()=>assert.deepEqual(health,{status:'ok',mode:'simulation',integrationsEnabled:false}));
 const forbidden=runNode('api',"require('node:http').get({hostname:'127.0.0.1',port:3001,path:'/v1/health',headers:{Host:'untrusted.example'}},r=>{console.log(r.statusCode);r.resume()}).on('error',()=>process.exit(1))");
