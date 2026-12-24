@@ -11,7 +11,8 @@
     "test:browser": "node --test tests/browser.test.mjs",
     "test:connected": "node --test tests/connected-browser.test.mjs",
     "test:auth:browser": "node --test tests/auth-browser.test.mjs",
-    "test:oauth:browser": "node --test tests/oauth-browser.test.mjs"
+    "test:oauth:browser": "node --test tests/oauth-browser.test.mjs",
+    "test:media:browser": "node --test tests/media-browser.test.mjs"
   },
   "engines": {
     "node": ">=24"

@@ -42,3 +42,5 @@ El modo opcional [demo conectada](CONNECTED-DEMO.md) conserva el aislamiento loc
 El modo [auth demo](AUTH-DEMO.md) agrega sesiones opacas revocables, scrypt, límites locales y comprobación del workspace en cada operación. Sigue siendo una simulación local, no un despliegue con seguridad productiva.
 
 La [demo OAuth](OAUTH-SANDBOX.md) valida estado ligado a sesión, proveedor y workspace, consumo atómico, cifrado autenticado de credenciales sintéticas y ausencia de tokens en JSON. Los secretos del sandbox no reemplazan gestión de tokens de producción.
+
+[Medios privados](PRIVATE-MEDIA.md) aporta límite de bytes, hash comprobado, FFprobe sin red en Docker y permisos del volumen. La metadata no equivale a escaneo antimalware/decodificación integral; el worker y almacenamiento de producción necesitan mayor separación y verificación.

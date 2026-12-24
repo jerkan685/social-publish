@@ -29,6 +29,7 @@
 !infra/
 !infra/docker/
 !infra/docker/*.Dockerfile
+!infra/media-validator.mjs
 # Deny sensitive or generated content even within allowlisted source paths.
 **/.local-secrets
 **/.local-secrets/**

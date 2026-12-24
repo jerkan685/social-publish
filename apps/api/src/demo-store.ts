@@ -13,7 +13,7 @@ export type DemoHistoryPage={items:DemoHistoryItem[];nextCursor:string|null};
 export type StoreFailureCode='CONSENT_EXPIRED'|'CAPACITY_EXCEEDED'|'STORE_UNAVAILABLE';
 export class StoreFailure extends Error { constructor(readonly code:StoreFailureCode){super(code);this.name='StoreFailure';} }
 export interface DemoPublicationStore {
- create(input:Request,key:string):Promise<DemoView>;
+ create(input:Request,key:string,validateNew?:()=>Promise<void>):Promise<DemoView>;
  find(workspaceId:string,id:string):Promise<DemoView|null>;
  list(workspaceId:string,limit:number,cursor:DemoCursor|null):Promise<DemoHistoryPage>;
  health():Promise<void>;
@@ -64,11 +64,11 @@ export function validateView(raw:unknown,expectedId:string):DemoView{
 export class MemoryPublicationStore implements DemoPublicationStore {
  #rows=new Map<string,{workspaceId:string;hash:string;view:DemoView;createdAt:string}>();#byId=new Map<string,DemoView>();#sizes=new Map<string,number>();#tail:Promise<unknown>=Promise.resolve();
  constructor(private readonly now:()=>number=()=>Date.now()){}
- async create(input:Request,key:string){
+ async create(input:Request,key:string,validateNew?:()=>Promise<void>){
   const {request,hash}=prepare(input,key);const scoped=JSON.stringify([request.workspaceId,key]);
   const execute=async()=>{const existing=this.#rows.get(scoped);if(existing){if(existing.hash!==hash)throw new DomainError('IDEMPOTENCY_CONFLICT');return structuredClone(existing.view);}
    assertFresh(request,this.now());const count=this.#sizes.get(request.workspaceId)??0;if(count>=MAX_DEMO_BATCHES)throw new StoreFailure('CAPACITY_EXCEEDED');
-   const view=await settleDemo(request,key);this.#rows.set(scoped,{workspaceId:request.workspaceId,hash,view,createdAt:new Date(this.now()).toISOString()});this.#byId.set(JSON.stringify([request.workspaceId,view.id]),view);this.#sizes.set(request.workspaceId,count+1);return structuredClone(view);
+   await validateNew?.();const view=await settleDemo(request,key);this.#rows.set(scoped,{workspaceId:request.workspaceId,hash,view,createdAt:new Date(this.now()).toISOString()});this.#byId.set(JSON.stringify([request.workspaceId,view.id]),view);this.#sizes.set(request.workspaceId,count+1);return structuredClone(view);
   };
   const next=this.#tail.then(execute);this.#tail=next.catch(()=>{});return next;
  }

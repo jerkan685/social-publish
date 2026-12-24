@@ -8,7 +8,8 @@
     "test": "npm run build && node --test dist/apps/api/test/*.test.js",
     "test:postgres": "npm run build && node --test dist/apps/api/test/postgres.integration.js",
     "test:auth:postgres": "npm run build && node --test dist/apps/api/test/auth.integration.js",
-    "test:oauth:postgres": "npm run build && node --test dist/apps/api/test/oauth.integration.js"
+    "test:oauth:postgres": "npm run build && node --test dist/apps/api/test/oauth.integration.js",
+    "test:media:postgres": "npm run build && node --test dist/apps/api/test/media.integration.js"
   },
   "type": "module",
   "private": true,

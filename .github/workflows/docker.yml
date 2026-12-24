@@ -15,6 +15,7 @@ on:
       - 'scripts/docker-connected-smoke.mjs'
       - 'scripts/docker-auth-smoke.mjs'
       - 'scripts/docker-oauth-smoke.mjs'
+      - 'scripts/docker-media-smoke.mjs'
       - '.github/workflows/docker.yml'
   push:
     branches: [main]
@@ -30,6 +31,7 @@ on:
       - 'scripts/docker-connected-smoke.mjs'
       - 'scripts/docker-auth-smoke.mjs'
       - 'scripts/docker-oauth-smoke.mjs'
+      - 'scripts/docker-media-smoke.mjs'
       - '.github/workflows/docker.yml'
   workflow_dispatch:
 permissions:
@@ -40,7 +42,7 @@ concurrency:
 jobs:
   build-and-smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - name: Checkout source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -105,11 +107,19 @@ jobs:
           docker compose -f compose.yaml -f compose.persistence.yaml -f compose.connected.yaml -f compose.auth.yaml -f compose.oauth.yaml up --build -d --wait --wait-timeout 180
       - name: OAuth sandbox Docker restart smoke
         run: node scripts/docker-oauth-smoke.mjs
+      - name: Stop OAuth sandbox (retain test DB)
+        run: docker compose -f compose.yaml -f compose.persistence.yaml -f compose.connected.yaml -f compose.auth.yaml -f compose.oauth.yaml down
+      - name: Start private media stack
+        run: |
+          docker compose -f compose.yaml -f compose.persistence.yaml -f compose.connected.yaml -f compose.auth.yaml -f compose.oauth.yaml -f compose.media.yaml config --quiet
+          docker compose -f compose.yaml -f compose.persistence.yaml -f compose.connected.yaml -f compose.auth.yaml -f compose.oauth.yaml -f compose.media.yaml up --build -d --wait --wait-timeout 180
+      - name: Real media Docker restart smoke
+        run: node scripts/docker-media-smoke.mjs
       - name: Show logs on failure
         if: failure()
-        run: docker compose -f compose.yaml -f compose.persistence.yaml -f compose.connected.yaml -f compose.auth.yaml -f compose.oauth.yaml logs --no-color --tail=100 || docker compose -f compose.yaml logs --no-color --tail=100
+        run: docker compose -f compose.yaml -f compose.persistence.yaml -f compose.connected.yaml -f compose.auth.yaml -f compose.oauth.yaml -f compose.media.yaml logs --no-color --tail=100 || docker compose -f compose.yaml logs --no-color --tail=100
       - name: Remove test containers
         if: always()
         run: |
-          docker compose -f compose.yaml -f compose.persistence.yaml -f compose.connected.yaml -f compose.auth.yaml -f compose.oauth.yaml down -v --remove-orphans || docker compose -f compose.yaml -f compose.dev.yaml down --remove-orphans
+          docker compose -f compose.yaml -f compose.persistence.yaml -f compose.connected.yaml -f compose.auth.yaml -f compose.oauth.yaml -f compose.media.yaml down -v --remove-orphans || docker compose -f compose.yaml -f compose.dev.yaml down --remove-orphans
           rm -f .local-secrets/demo-db-password .local-secrets/demo-api-key .local-secrets/demo-oauth-vault-key

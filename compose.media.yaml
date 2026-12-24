@@ -1,0 +1,35 @@
+# Real private file transfer + metadata validation for localhost only.
+# Layer over base/persistence/connected/auth (OAuth sandbox optional).
+services:
+  web:
+    environment:
+      SOCIAL_MEDIA_MODE: local
+    mem_limit: 768m
+  api:
+    build:
+      target: runtime-media
+    environment:
+      SOCIAL_MEDIA_MODE: local
+      SOCIAL_MEDIA_ROOT: /app/media
+    volumes:
+      - demo_private_media:/app/media
+  media-validator:
+    build:
+      context: .
+      dockerfile: infra/docker/media-validator.Dockerfile
+    init: true
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    cpus: 1.5
+    pids_limit: 64
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=16m,mode=1777
+    volumes:
+      - demo_private_media:/app/media
+    restart: 'no'
+    stop_grace_period: 15s
+volumes:
+  demo_private_media:

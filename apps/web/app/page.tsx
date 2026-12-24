@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { Icon, type IconName } from './icons';
 import { Onboarding } from './onboarding';
+import {PrivateMediaLibrary} from './private-media-library';
+import {privateReceipt} from '../lib/private-media';
 import {OAuthAccounts} from './oauth-accounts';
 import {AuthBoundary} from './auth-boundary';
 import {viewHeaders,type Identity} from '../lib/auth-contract';
@@ -57,6 +59,8 @@ function SocialPublish({identity,onLogout,onSessionChanged}:{identity?:Identity;
   const [attempted,setAttempted] = useState(false);
   const [notice,setNotice] = useState('');
   const [connection,setConnection]=useState<'checking'|'local'|'connected'|'unavailable'>('checking');
+  const [mediaConnected,setMediaConnected]=useState(false);
+  const [mediaPhase,setMediaPhase]=useState('');
   const [submitting,setSubmitting]=useState(false);
   const [serverError,setServerError]=useState('');
   const [pendingDemo,setPendingDemo]=useState<PendingDemo|null>(null);
@@ -81,6 +85,7 @@ function SocialPublish({identity,onLogout,onSessionChanged}:{identity?:Identity;
       const data=await r.json();
       if(version!==connectionGeneration.current)return;
       if(identity&&(r.status===401||r.status===409)){onSessionChanged();return;}
+      setMediaConnected(r.ok&&data.mediaMode==='private_local'&&!!identity);
       setConnection(!identity&&r.ok&&data.mode==='local_simulation'&&data.connected===false?'local':r.ok&&data.mode==='connected_demo'&&data.connected===true?'connected':'unavailable');
     }catch{if(version===connectionGeneration.current)setConnection('unavailable');}
   }
@@ -191,7 +196,21 @@ function SocialPublish({identity,onLogout,onSessionChanged}:{identity?:Identity;
   function resetComposer(){closeReview();clearFile();setCaption('');setOverrides(emptyCaptions());setActiveCaption('base');setAttempted(false);}
   async function sendConnected(pending:PendingDemo){
     setServerError('');
+    let posting=false;
     try{
+      if(mediaConnected){
+        setMediaPhase('Verificando archivo en el servidor…');
+        if(!file)throw new Error('Missing source file');
+        const transfer=await fetch('/api/demo/media/'+pending.body.assetId,{method:'PUT',headers:{...viewHeaders(identity?.workspaceId),'Content-Type':'application/octet-stream','X-Social-Media-Size':String(file.size),'X-Social-Media-Sha256':pending.body.assetSha256},body:file,cache:'no-store',signal:AbortSignal.timeout(95000)});
+        const raw=await transfer.json();
+        if(identity&&(transfer.status===401||raw?.error?.code==='SESSION_CHANGED')){onSessionChanged();return;}
+        if(!transfer.ok){
+          const code=raw?.error?.code;if(['MEDIA_INVALID','MEDIA_TOO_LARGE','MEDIA_MISMATCH','MEDIA_REJECTED','MEDIA_LIMIT'].includes(code)){setPendingDemo(null);setServerError(code==='MEDIA_REJECTED'?'El servidor rechazó el video: usa un archivo compatible de hasta tres minutos.':code==='MEDIA_LIMIT'?'El almacenamiento privado está lleno. Elimina videos desde Cuentas o espera su vencimiento.':'El tamaño o la huella del video no son válidos. Selecciona otro archivo.');return;}
+          throw new Error('Transfer uncertain');
+        }
+        const receipt=privateReceipt(raw);if(receipt.id!==pending.body.assetId||receipt.sha256!==pending.body.assetSha256||receipt.bytes!==file.size)throw new Error('Mismatched media');
+      }
+      posting=true;setMediaPhase('Guardando resultado simulado…');
       const r=await fetch('/api/demo/publications',{method:'POST',headers:{...viewHeaders(identity?.workspaceId),'Content-Type':'application/json','Idempotency-Key':pending.key},body:JSON.stringify(pending.body),cache:'no-store',signal:AbortSignal.timeout(12000)});
       const response=await r.json();
       if(!r.ok){
@@ -207,7 +226,7 @@ function SocialPublish({identity,onLogout,onSessionChanged}:{identity?:Identity;
       const wanted=pending.body.targets.map(t=>t.platform).sort().join(',');
       if(result.deliveries.map(t=>t.platform).sort().join(',')!==wanted)throw new Error('Mismatched destinations');
       setPendingDemo(null);resetComposer();setSection('history');setNotice('Simulación guardada en el servidor. No se ha enviado contenido a ninguna red.');
-    }catch{setServerError('Resultado incierto del servidor. No se creará otra solicitud: reintenta la misma con su clave original. No cierres la pestaña hasta consultar el historial.');}
+    }catch{setServerError(posting?'Resultado incierto del servidor. No se creará otra solicitud: reintenta la misma con su clave original. No cierres la pestaña hasta consultar el historial.':'No se confirmó la transferencia privada. Reintenta la misma solicitud; todavía no se envió la publicación simulada.');}finally{setMediaPhase('');}
   }
   async function retryConnected(){
     if(serverBusy.current||!pendingDemo)return;
@@ -304,8 +323,8 @@ function SocialPublish({identity,onLogout,onSessionChanged}:{identity?:Identity;
         {guideStorageWarning&&<div className="error-box" role="alert"><Icon name="alert"/>{guideStorageWarning}<button className="icon-button" onClick={()=>setGuideStorageWarning('')} aria-label="Cerrar aviso de guía"><Icon name="close"/></button></div>}
         {connection==='checking'&&<p className="connection-banner" role="status">Comprobando conexión de la demo…</p>}
         {connection==='unavailable'&&<div className="error-box" role="alert"><Icon name="alert"/> El backend no está disponible. No se simulará localmente de forma automática.<button className="secondary-button" onClick={()=>void checkConnection()}>Comprobar conexión</button></div>}
-        {connection==='connected'&&<div className="connection-banner" role="status"><Icon name="shield"/> Demo conectada · historial guardado en el servidor · sin envío a redes</div>}
-        {submitting&&<p role="status">Procesando simulación en el servidor…</p>}
+        {connection==='connected'&&<div className="connection-banner" role="status"><Icon name="shield"/> Demo conectada · historial guardado en el servidor · sin envío a redes{mediaConnected?' · subida privada activa':''}</div>}
+        {submitting&&<p role="status">{mediaPhase||'Procesando simulación en el servidor…'}</p>}
         {serverError&&<div className="error-box" role="alert"><Icon name="alert"/>{serverError}</div>}
         {pendingDemo&&<button className="secondary-button" disabled={submitting} onClick={()=>void retryConnected()}>Reintentar misma solicitud</button>}
         {notice&&<div className="notice" role="status"><Icon name="check"/>{notice}<button className="icon-button" onClick={()=>setNotice('')} aria-label="Cerrar aviso"><Icon name="close"/></button></div>}
@@ -364,14 +383,14 @@ function SocialPublish({identity,onLogout,onSessionChanged}:{identity?:Identity;
           </section>
         </>}
         {section==='metrics'&&<MetricsDashboard history={connection==='local'?history:[]} selectedBatchId={metricBatchId} onSelectBatch={setMetricBatchId} onAccounts={()=>navigate('accounts')}/>}
-        {section==='accounts'&&<OAuthAccounts workspaceId={identity?.workspaceId} onSessionChanged={onSessionChanged}/>}
+        {section==='accounts'&&<><OAuthAccounts workspaceId={identity?.workspaceId} onSessionChanged={onSessionChanged}/>{mediaConnected&&identity&&<PrivateMediaLibrary workspaceId={identity.workspaceId} onSessionChanged={onSessionChanged}/>}</>}
         <footer className="page-footer"><span>SocialPublish Studio <span className="dot-sep">·</span> v0.1</span><span><Icon name="shield"/> Nada se publica en redes desde esta demo.</span></footer>
       </div>
     </main>
     {review&&media&&<div className="modal-backdrop" onClick={e=>{if(e.target===e.currentTarget)closeReview();}}><div className="review-modal" ref={reviewRef} role="dialog" aria-modal="true" aria-labelledby="review-title" tabIndex={-1}>
       <div className="modal-header"><span className="modal-spark"><Icon name="sparkles"/></span><button className="icon-button" onClick={closeReview} aria-label="Cerrar revisión"><Icon name="close"/></button></div><h2 id="review-title">¿Todo listo?</h2><p>Revisa exactamente qué se simulará en cada destino.</p><div className="review-file"><Icon name="film"/><span><strong>{media.name}</strong><small>{formatDuration(media.duration)} · {formatBytes(media.bytes)}</small></span></div>
       <div className="review-targets">{selected.map(p=><div key={p} className="review-target">{brand(p)}<div><strong>{PLATFORM_INFO[p].name} <small>· {p==='tiktok'?'Borrador':'Reel'}</small></strong><p>{overrides[p].trim()||caption.trim()||'Sin descripción'}</p></div></div>)}</div>
-      <div className="inline-info review-info"><Icon name="shield"/> {connection==='connected'?'La demo envía la huella del video y los textos al backend local para validar la solicitud. Guarda el resultado, no el video ni los textos, y no contacta a las plataformas.':'La simulación no sube el video ni envía solicitudes a las plataformas.'}</div>
+      <div className="inline-info review-info"><Icon name="shield"/> {mediaConnected?'La demo transfiere el video al almacenamiento privado local y verifica su huella y formato antes de simular. El archivo caduca a las 24 horas. No sale a redes.':connection==='connected'?'La demo envía la huella del video y los textos al backend local para validar la solicitud. Guarda el resultado, no el video ni los textos, y no contacta a las plataformas.':'La simulación no sube el video ni envía solicitudes a las plataformas.'}</div>
       <label className="consent"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/><span>He revisado los destinos, el contenido y el modo demo. Confirmo la simulación.</span></label>
       <div className="modal-actions"><button className="secondary-button" onClick={closeReview}>Volver</button><button className="primary-button" disabled={!consent} onClick={confirm}>Simular publicación <Icon name="arrow"/></button></div>
     </div></div>}

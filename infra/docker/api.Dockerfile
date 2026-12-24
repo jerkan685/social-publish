@@ -30,3 +30,8 @@ COPY db/migrations /app/db/migrations
 USER node
 # Intentionally no EXPOSE or port publication: the simulated API defaults to loopback; optional gateway mode requires a mounted key.
 CMD ["node", "dist/apps/api/src/main.js"]
+
+FROM runtime AS runtime-media
+USER root
+RUN install -d -o node -g node -m 0710 /app/media && touch /app/media/.volume-init && chown node:node /app/media/.volume-init
+USER node
