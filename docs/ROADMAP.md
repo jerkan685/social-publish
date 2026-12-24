@@ -1,6 +1,8 @@
 # Roadmap: del núcleo al MVP publicable
 
-## Fase 0 — base (actual)
+> Roadmap original de fase 0. Ver [plan maestro actualizado](MASTER-PLAN.md) y [estado de implementación](IMPLEMENTATION-STATUS.md) para distinguir entregado y pendiente.
+
+## Fase 0 — base (entregada)
 
 - Repositorio privado, arquitectura, decisiones y fuentes oficiales.
 - Núcleo TypeScript ejecutable, contratos de adaptadores, idempotencia del request, fan-out independiente, estados, reintentos limitados, bloqueo de reenvíos ambiguos y simulación local.

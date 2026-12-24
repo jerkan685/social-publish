@@ -10,3 +10,9 @@ dist/
 *.webm
 *.pem
 *.sqlite*
+.next/
+out/
+*.tsbuildinfo
+playwright-report/
+test-results/
+.npm/
