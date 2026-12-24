@@ -223,6 +223,8 @@ La interfaz usa navegación responsive y las opciones se adaptan a la pantalla. 
 
 ## Conectar redes: requisitos reales
 
+**Avance TikTok:** el [conector OAuth de servidor](docs/TIKTOK-OAUTH-CONNECTOR.md) ya prepara intercambio, renovación, revocación y cifrado versionado. Está desactivado; aún requiere callback HTTPS, persistencia de credenciales y revisión/credenciales reales. Las pruebas usan solo fixtures.
+
 ### Instagram Reels
 
 1. Registrar una app en [Meta for Developers](https://developers.facebook.com/apps/), usando la API de Instagram con Instagram Login para una cuenta profesional elegible (Business/Creator).
