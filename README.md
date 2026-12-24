@@ -31,7 +31,7 @@ npm run demo      # simulación sin redes
 npm run test:api  # compilación y HTTP real en loopback
 npm run test:web  # pruebas del frontend
 npm run build:web # Next.js producción
-npm run test:all  # dominio, API, web, build y documentación
+npm run test:all  # dominio, API, web, build, documentación y security preflight
 npm run test:browser # E2E Chromium; requiere FFmpeg y navegador instalado tras build web
 ```
 
@@ -58,6 +58,11 @@ Para E2E, si no se usa el Chromium administrado por Playwright, configurar `CHRO
 - [Onboarding y criterios de cierre del MVP](docs/ONBOARDING-MVP-GATE.md)
 - [QA del onboarding](docs/QA-ONBOARDING.md)
 - [Auditoría ampliada de Playwright](docs/QA-PLAYWRIGHT-EXPANSION.md)
+- [QA y seguridad de la API local](docs/QA-API-HARDENING.md)
+- [Checklist de registro y revisión de TikTok](docs/TIKTOK-REVIEW-CHECKLIST.md)
+- [Seguridad, amenazas y gates](docs/SECURITY-THREAT-MODEL.md)
+- [QA de seguridad](docs/QA-SECURITY-RESULTS.md)
+- [Reportar vulnerabilidades de forma privada](SECURITY.md)
 - [Errores, reintentos y reconciliación](docs/ERROR-HANDLING.md)
 - [Procedimientos operativos](docs/OPERATIONS-RUNBOOK.md)
 - [Roadmap inicial](docs/ROADMAP.md)

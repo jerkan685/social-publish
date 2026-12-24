@@ -11,6 +11,8 @@ En modo real, las tarjetas podrán iniciar cada flujo OAuth oficial individual d
 
 ## Condición obligatoria para declarar MVP cerrado
 
+Los [gates de seguridad](SECURITY-THREAT-MODEL.md) forman parte de esta condición.
+
 Se acordó el 24/12/2026: una vez completada la funcionalidad, validar con **unit tests, integration tests y recorridos E2E**, no sólo mocks o un build exitoso. No declarar MVP funcional hasta que los criterios P0/P1 aplicables del [plan maestro](MASTER-PLAN.md) y [matriz QA](QA-TEST-PLAN.md) tengan evidencia. Las pruebas de hoy se limitan al prototipo.
 
 | Nivel | Qué validar en el MVP funcional | Gate |

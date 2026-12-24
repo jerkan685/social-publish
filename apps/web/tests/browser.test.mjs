@@ -514,3 +514,26 @@ test('QA-E2E-20 without Web Locks, sequential cross-tab history remains synchron
   await createDemoPost(second);await page.getByText('mi-video.mp4',{exact:true}).nth(1).waitFor();assert.deepEqual(errors,[]);
  }finally{await context.close();}
 });
+test('QA-SEC-01 browser response has clickjacking and privacy headers',async()=>{
+ const {page,context,errors}=await newPage(1280,900);
+ try{
+  const response=await page.reload();await page.getByRole('heading',{name:'Nueva publicación.'}).waitFor();
+  const headers=response?.headers()||{};
+  assert.equal(headers['x-frame-options'],'DENY');
+  assert.equal(headers['x-content-type-options'],'nosniff');
+  assert.equal(headers['referrer-policy'],'no-referrer');
+  assert.match(headers['permissions-policy']||'',/camera=\(\)/);
+  assert.match(headers['content-security-policy']||'',/frame-ancestors 'none'/);
+  assert.deepEqual(errors,[]);
+ }finally{await context.close();}
+});
+test('QA-SEC-02 the dashboard cannot be embedded in an attacker-controlled iframe',async()=>{
+ const {page,context}=await newPage(1280,900);
+ try{
+  await page.route(baseUrl+'/embedding-fixture',route=>route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><html><body><iframe title="embedding-attempt" src="/"></iframe></body></html>'}));
+  const enforcement=page.waitForEvent('console',{predicate:m=>m.type()==='error'&&/frame-ancestors|X-Frame-Options|refused to frame/i.test(m.text()),timeout:3000});
+  const [,message]=await Promise.all([page.goto(baseUrl+'/embedding-fixture'),enforcement]);
+  await page.locator('iframe[title=embedding-attempt]').waitFor();
+  assert.match(message.text(),/frame-ancestors|X-Frame-Options|refused to frame/i);
+ }finally{await context.close();}
+});
