@@ -7,6 +7,7 @@
 | Dominio | Validación, estados por destino, idempotencia, snapshot, timeout, errores seguros y recuperación de resultados inciertos | Persistencia, leases y reconciliación remota |
 | Web | Next.js, compositor, selección/preview local, cuentas ficticias y flujo de confirmación/simulación | Autenticación, API real, storage y conectores |
 | API | NestJS de simulación, health, crear y consultar lotes ficticios, validación, idempotencia y errores normalizados | Auth, RLS, PostgreSQL/worker durable, subida, OAuth, adaptadores |
+| Métricas | Dashboard por publicación: estados de historial local y ejemplo ficticio opt-in, filtros y lecturas acumuladas | Lecturas de proveedor, permisos separados, snapshots persistentes y worker de analytics |
 | Seguridad | No credenciales ni llamadas sociales; API local, límites JSON, no CORS; consentimientos y códigos seguros | Pruebas sobre DB/auth real, firmas webhooks, cifrado de credentials, validación de archivos en worker |
 
 ## Límites importantes

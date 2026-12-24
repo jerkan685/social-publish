@@ -47,7 +47,7 @@ Aceptación: draft no se confunde con post público; cuenta sin aprobación no p
 - Test de carga con colas y videos de prueba, limites por tenant, backpressure, logs y alertas.
 - Pruebas de seguridad (IDOR, SSRF, CSRF OAuth, webhook replay, token leakage, media processing sandbox).
 - UX del histórico y resolución de errores; deploy controlado, guía de onboarding y privacidad.
-- Calendario de contenidos si permitido por cada plataforma. Analytics e IA asistida en una fase posterior.
+- Calendario de contenidos si permitido por cada plataforma. Analítica real de publicaciones tras autorización de lectura y publicación confirmada; la interfaz ya forma parte del prototipo (ver [métricas](ANALYTICS.md)). IA asistida en una fase posterior.
 
 ## Política de pruebas
 

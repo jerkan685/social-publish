@@ -2,16 +2,18 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { Icon, type IconName } from './icons';
 import { Onboarding } from './onboarding';
+import { MetricsDashboard } from './metrics-dashboard';
 import { ONBOARDING_KEY, newGuide, restoreGuide, advanceGuide, backGuide, skipGuide, reopenGuide, toggleGuideDestination, type GuideState } from '../lib/onboarding';
 import { useLocalHistory } from '../lib/local-history';
 import { createLocalPreviewUrl } from '../lib/media-preview';
 import { PLATFORMS, PLATFORM_INFO, emptyCaptions, validateFile, validateMedia, validateComposer, makeBatch, settleTarget, retryTarget, getBatchState, formatDuration, type Platform, type Media, type Batch, type Scenario, type Target } from '../lib/demo';
 
-type Section = 'compose'|'history'|'accounts';
+type Section = 'compose'|'history'|'metrics'|'accounts';
 
 const navs: {key:Section; label:string; icon:IconName; hint:string}[] = [
   {key:'compose',label:'Nueva publicación',icon:'compose',hint:'Compositor'},
   {key:'history',label:'Historial',icon:'history',hint:'Actividad'},
+  {key:'metrics',label:'Métricas',icon:'analytics',hint:'Rendimiento'},
   {key:'accounts',label:'Cuentas',icon:'link',hint:'Conexiones'},
 ];
 const outcomes: Record<Target['status'],{label:string; tone:string; text:string}> = {
@@ -26,6 +28,7 @@ const brand = (platform:Platform) => <span className={`platform-icon ${platform}
 
 export default function SocialPublish() {
   const [section,setSection] = useState<Section>('compose');
+  const [metricBatchId,setMetricBatchId] = useState<string|null>(null);
   const [guide,setGuide] = useState<GuideState|null>(null);
   const [guideReopened,setGuideReopened] = useState(false);
   const {history,warning:historyWarning,ready:historyReady,mutate:changeHistory,dismissWarning:clearHistoryWarning,markActive,clearActive} = useLocalHistory();
@@ -175,7 +178,7 @@ export default function SocialPublish() {
     })).then(ok=>{if(ok&&scheduled){scheduleResult(batch.id,platform,800);setNotice(`Reintentando únicamente ${PLATFORM_INFO[platform].name} en la simulación.`);}});
   }
   function navigate(next:Section){setSection(next);setNotice('');setClearWarning(false);}
-  const title = section==='compose'?'Nueva publicación':section==='history'?'Historial de publicaciones':'Cuentas y conexiones';
+  const title = section==='compose'?'Nueva publicación':section==='history'?'Historial de publicaciones':section==='metrics'?'Métricas':'Cuentas y conexiones';
   function guideNext(){
     if(!guide)return;
     const next=advanceGuide(guide);
@@ -224,7 +227,7 @@ export default function SocialPublish() {
     <main className="main">
       <header className="topbar"><div className="mobile-brand"><span className="brand-mark">S</span><strong>SocialPublish.</strong></div><div className="crumb"><span>Workspace</span><Icon name="chevron"/><strong>{title}</strong></div><div className="topbar-right"><span className="demo-tag"><span/> MODO DEMO</span><span className="top-date"><Icon name="shield"/> Privado y local</span></div></header>
       <div className="content">
-        <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/>{section==='compose'?'CREACIÓN MULTIPLATAFORMA':section==='history'?'CENTRO DE ACTIVIDAD':'CONFIGURACIÓN'}</div><h1>{title}<span>.</span></h1><p>{section==='compose'?'Un solo video. Tres redes. Todo bajo tu control.':section==='history'?'Revisa el resultado de cada destino y resuelve problemas sin duplicar publicaciones.':'Explora cómo se vincularán las redes a tu espacio de trabajo.'}</p></div>{section!=='compose'?<button className="primary-button top-action" onClick={()=>navigate('compose')}><Icon name="plus"/> Crear publicación</button>:<button className="primary-button top-action compose-top-action" aria-label="Abrir revisión" onClick={openReview} disabled={loadingMedia}><Icon name="eye"/> Revisar publicación <Icon name="arrow"/></button>}</div>
+        <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/>{section==='compose'?'CREACIÓN MULTIPLATAFORMA':section==='history'?'CENTRO DE ACTIVIDAD':section==='metrics'?'ANALÍTICA MULTIPLATAFORMA':'CONFIGURACIÓN'}</div><h1>{title}<span>.</span></h1><p>{section==='compose'?'Un solo video. Tres redes. Todo bajo tu control.':section==='history'?'Revisa el resultado de cada destino y resuelve problemas sin duplicar publicaciones.':section==='metrics'?'Compara el rendimiento de un video en cada red, con datos y permisos independientes.':'Explora cómo se vincularán las redes a tu espacio de trabajo.'}</p></div>{section!=='compose'?<button className="primary-button top-action" onClick={()=>navigate('compose')}><Icon name="plus"/> Crear publicación</button>:<button className="primary-button top-action compose-top-action" aria-label="Abrir revisión" onClick={openReview} disabled={loadingMedia}><Icon name="eye"/> Revisar publicación <Icon name="arrow"/></button>}</div>
         {historyWarning&&<div className="error-box" role="alert"><Icon name="alert"/>{historyWarning}<button className="icon-button" onClick={clearHistoryWarning} aria-label="Cerrar aviso de historial"><Icon name="close"/></button></div>}
         {guideStorageWarning&&<div className="error-box" role="alert"><Icon name="alert"/>{guideStorageWarning}<button className="icon-button" onClick={()=>setGuideStorageWarning('')} aria-label="Cerrar aviso de guía"><Icon name="close"/></button></div>}
         {notice&&<div className="notice" role="status"><Icon name="check"/>{notice}<button className="icon-button" onClick={()=>setNotice('')} aria-label="Cerrar aviso"><Icon name="close"/></button></div>}
@@ -277,10 +280,11 @@ export default function SocialPublish() {
           {history.length===0?<div className="empty-state"><span className="empty-icon"><Icon name="history"/></span><h3>Tu historial empieza aquí</h3><p>Una vez que simules una publicación, sus destinos y estados aparecerán en esta vista.</p><button className="primary-button" onClick={()=>navigate('compose')}><Icon name="plus"/> Nueva publicación</button></div>:<div className="history-list">{history.map(batch=>{
             const state=getBatchState(batch), isOpen=expanded===batch.id;
             return <article key={batch.id} className="batch"><button className="batch-header" aria-expanded={isOpen} onClick={()=>setExpanded(isOpen?null:batch.id)}><span className="batch-icon"><Icon name="film"/></span><span className="batch-name"><strong>{batch.title}</strong><small>{new Date(batch.when).toLocaleString('es',{dateStyle:'medium',timeStyle:'short'})} · simulación</small></span><span className="batch-platforms">{batch.targets.map(t=><span key={t.platform}>{brand(t.platform)}</span>)}</span><span className={`status-pill ${state.tone}`}><span/>{state.label}</span><Icon name="chevron" className={isOpen?'rotate':''}/></button>
-            {isOpen&&<div className="batch-detail">{batch.targets.map(t=>{const s=outcomes[t.status];return <div key={t.platform} className="target-detail">{brand(t.platform)}<div><strong>{PLATFORM_INFO[t.platform].name}</strong><small>{s.text}</small><span className="target-caption">{t.caption||'Sin descripción'} · intento {t.attempts}</span></div><span className={`status-pill ${s.tone}`}><span/>{s.label}</span>{t.status==='retryable'&&<button className="secondary-button retry-button" onClick={()=>retry(batch,t.platform)}><Icon name="refresh"/> Reintentar {PLATFORM_INFO[t.platform].name}</button>}</div>;})}</div>}</article>;
+            {isOpen&&<div className="batch-detail">{batch.targets.map(t=>{const s=outcomes[t.status];return <div key={t.platform} className="target-detail">{brand(t.platform)}<div><strong>{PLATFORM_INFO[t.platform].name}</strong><small>{s.text}</small><span className="target-caption">{t.caption||'Sin descripción'} · intento {t.attempts}</span></div><span className={`status-pill ${s.tone}`}><span/>{s.label}</span>{t.status==='retryable'&&<button className="secondary-button retry-button" onClick={()=>retry(batch,t.platform)}><Icon name="refresh"/> Reintentar {PLATFORM_INFO[t.platform].name}</button>}</div>;})}<div className="history-metrics-action"><button className="secondary-button" onClick={()=>{setMetricBatchId(batch.id);navigate('metrics')}}><Icon name="analytics"/> Ver métricas</button></div></div>}</article>;
           })}</div>}
           </section>
         </>}
+        {section==='metrics'&&<MetricsDashboard history={history} selectedBatchId={metricBatchId} onSelectBatch={setMetricBatchId} onAccounts={()=>navigate('accounts')}/>}
         {section==='accounts'&&<>
           <section className="card accounts-intro"><div className="sandbox-icon"><Icon name="shield"/></div><div><h2>Conexiones de demostración</h2><p>No hay cuentas reales vinculadas. El flujo OAuth, validación de permisos y almacenamiento seguro de tokens formarán parte de la integración con el backend.</p></div><span className="demo-tag"><span/> MODO DEMO</span></section>
           <div className="account-grid">{PLATFORMS.map(p=><section key={p} className="card account-card">{brand(p)}<h2>{PLATFORM_INFO[p].name}</h2><span className="account-format">{p==='tiktok'?'Borradores y Direct Post autorizado':'Reels'}</span><p>{p==='tiktok'?'La publicación directa pública requiere elegibilidad y revisión de la API.':'Conexión futura mediante OAuth oficial de Meta y cuenta compatible.'}</p><span className="status-pill warning"><span/> Sin conectar</span><button className="secondary-button full" disabled><Icon name="link"/> Pendiente de integración</button></section>)}</div>

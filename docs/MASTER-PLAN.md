@@ -8,7 +8,7 @@ Una sola subida y tres destinos de video vertical en una experiencia de escritor
 
 **MVP:** onboarding opcional de cuatro pasos, login de aplicación, workspaces, roles, conexiones autorizadas y su estado, biblioteca de video, compositor, preflight, revisión, envío asíncrono, historial/resultados y acciones seguras. Instagram Reels y Facebook Reels son objetivos de integración; TikTok ofrece borrador/manual cuando elegible, y Direct Post público solamente si se demuestra aprobación y acceso. No se ofrece garantía de tres publicaciones públicas simultáneas. No se construye un automatizador de navegador ni una herramienta para evadir revisiones de proveedores.
 
-**Diferido:** calendario avanzado, edición audiovisual, copy por IA, analytics, pagos, auto-repost, aplicaciones móviles nativas y Redis sin evidencia de carga. No se añaden redes distintas a las tres solicitadas antes de aprobar el núcleo. El alcance de cuentas/planes comerciales se decide después de confirmar la viabilidad de TikTok.
+**Diferido:** calendario avanzado, edición audiovisual, copy por IA, pagos, auto-repost, aplicaciones móviles nativas y Redis sin evidencia de carga. **Métricas:** interfaz de comparativa aprobada por el propietario; las métricas reales se integran después de OAuth/publicación confirmada, ver [analítica](ANALYTICS.md). No se añaden redes distintas a las tres solicitadas antes de aprobar el núcleo. El alcance de cuentas/planes comerciales se decide después de confirmar la viabilidad de TikTok.
 
 ### Reglas no negociables
 
@@ -62,7 +62,9 @@ P0 = imprescindible para la fase o bloqueo de seguridad/publicación; P1 = impre
 | SEC-01 | H5/P0 | Auditoría de autorización, IDOR, OAuth, SSRF, webhook, XSS, secrets, decoder, supply chain; cero defectos P0/P1 sin resolver. | AUTH-04, MED-02, QUE-04 |
 | REL-01 | H5/P0 | Integración autorizada por proveedor confirmada o flag desactivado, checklist release/privacidad, validación de restore y rollback; deploy con aprobación. | H1–H5 gates |
 | FUT-01 | H6/P2 | Programación y calendario solo si política/consent permiten; si cambia creator info o permisos, exigir nueva confirmación. | REL-01 |
-| FUT-02 | H6/P2 | IA sugerencias/copy y analíticas opt-in; no publicación sin aprobación. | REL-01 |
+| MET-01 | H2/P1 | Dashboard por publicación, ejemplo explícitamente ficticio, filtros, snapshots y métricas parciales sin falsos datos. | UI-04 |
+| MET-02 | H5/P1 | Lectura de métricas real opt-in, con autorización/ownership, snapshots persistidos, backoff y alcance no sumado entre redes. | MET-01, AUTH-04, IG-02, FB-02, TT-01 |
+| FUT-02 | H6/P2 | IA sugerencias/copy; no publicación sin aprobación. | REL-01 |
 
 Hitos H1 y H2 pueden desarrollarse en paralelo tras estabilizar contratos. Ninguna tarea de UI autoriza conectar una cuenta o enviar un video.
 

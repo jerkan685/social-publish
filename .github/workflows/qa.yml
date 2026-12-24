@@ -1,7 +1,7 @@
 name: QA
 on:
+  # Also test stacked feature PRs before they are retargeted to main.
   pull_request:
-    branches: [main]
   push:
     branches: [main]
   workflow_dispatch:
