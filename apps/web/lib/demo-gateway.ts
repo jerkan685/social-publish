@@ -1,4 +1,5 @@
 // Node-only same-origin gateway. No client-controlled upstream, redirects or header forwarding.
+import {privateReceipt,mediaList,MAX_PRIVATE_BYTES} from './private-media.ts';
 import {decodeIdentity} from './auth-contract.ts';
 import {readFileSync,statSync} from 'node:fs';
 import {decodeHistory,decodePublication,isDemoCursor,isDemoId} from './connected-contract.ts';
@@ -14,7 +15,7 @@ export function trustedBrowser(request:Request):boolean{
  const site=request.headers.get('sec-fetch-site'),origin=request.headers.get('origin');
  if(site!==null&&!['same-origin','none'].includes(site))return false;
  if(origin!==null&&origin!=='http://'+host)return false;
- if(request.method==='POST'&&origin===null)return false;
+ if(['POST','PUT','DELETE'].includes(request.method)&&origin===null)return false;
  return true;
 }
 type Config={base:'http://127.0.0.1:3001'|'http://api:3001';key:string};
@@ -80,7 +81,7 @@ export async function auth(request:Request,action:'session'|'register'|'login'|'
  }catch{return fail('AUTH_UNAVAILABLE',503);}
 }
 const knownErrors:Record<number,string[]>={
- 400:['INVALID_REQUEST','CONSENT_EXPIRED'],401:['AUTH_REQUIRED'],403:['FORBIDDEN_HOST'],404:['NOT_FOUND'],409:['IDEMPOTENCY_CONFLICT','SESSION_CHANGED'],413:['PAYLOAD_TOO_LARGE'],415:['UNSUPPORTED_MEDIA_TYPE'],503:['CAPACITY_EXCEEDED','STORE_UNAVAILABLE','AUTH_UNAVAILABLE']
+ 400:['INVALID_REQUEST','CONSENT_EXPIRED','MEDIA_INVALID'],401:['AUTH_REQUIRED'],403:['FORBIDDEN_HOST'],404:['NOT_FOUND','MEDIA_NOT_FOUND'],409:['IDEMPOTENCY_CONFLICT','SESSION_CHANGED','MEDIA_MISMATCH','MEDIA_BUSY'],413:['PAYLOAD_TOO_LARGE','MEDIA_TOO_LARGE'],415:['UNSUPPORTED_MEDIA_TYPE'],422:['MEDIA_REJECTED'],507:['MEDIA_LIMIT'],503:['CAPACITY_EXCEEDED','STORE_UNAVAILABLE','AUTH_UNAVAILABLE','MEDIA_UNAVAILABLE']
 };
 async function upstreamResponse(response:Response,kind:'publication'|'history'){
  if(!response.headers.get('content-type')?.startsWith('application/json'))throw new Error('Invalid API type');
@@ -99,7 +100,8 @@ export async function connection(request:Request){
   const headers=sessionHeaders(request);if(authEnabled()&&!headers['X-Social-Session'])return fail('AUTH_REQUIRED',401);
   const check=await fetchApi(config,'/v1/demo/publications?limit=1',{headers});
   if(check.status===401)return fail('AUTH_REQUIRED',401);if(check.status===409)return fail('SESSION_CHANGED',409);if(!check.ok)throw new Error('Unauthorized');decodeHistory(JSON.parse(await boundedText(check.body,MAX_RESPONSE)));
-  return json({mode:'connected_demo',connected:true});
+  const mediaMode=process.env.SOCIAL_MEDIA_MODE??'off';if(!['off','local'].includes(mediaMode)||(mediaMode==='local')!==(raw.mediaMode==='private_local')||(mediaMode==='local'&&!authEnabled()))throw new Error('Media configuration mismatch');
+  return json({mode:'connected_demo',connected:true,...(mediaMode==='local'?{mediaMode:'private_local'}:{})});
  }catch{return json({mode:'connected_demo',connected:false},503);}
 }
 export async function publications(request:Request,id?:string){
@@ -162,4 +164,33 @@ export async function oauthRequest(request:Request,provider?:string,action?:stri
   if(!validPlatform(provider))return fail('OAUTH_INVALID',400);
   return json(action==='begin'?decodeFlow(raw,provider):decodeOutcome(raw,provider,action==='disconnect'?'disconnect':'finish'));
  }catch{return fail('OAUTH_UNAVAILABLE',503);}
+}
+
+/** Stream only a narrowly allowed private upload; never buffer video bytes in Next. */
+export async function mediaRequest(request:Request,id?:string){
+ if(!trustedBrowser(request))return fail('FORBIDDEN_HOST',403);
+ try{
+  const mode=process.env.SOCIAL_MEDIA_MODE??'off';if(mode==='off')return fail('NOT_FOUND',404);
+  if(mode!=='local'||!authEnabled())return fail('MEDIA_UNAVAILABLE',503);
+  const config=gatewayConfig(process.env),headers=sessionHeaders(request);
+  if(!config)return fail('MEDIA_UNAVAILABLE',503);if(!headers['X-Social-Session'])return fail('AUTH_REQUIRED',401);
+  if(new URL(request.url).search||(id!==undefined&&!isDemoId(id)))return fail('MEDIA_INVALID',400);
+  const path='/v1/demo/media'+(id?'/'+id:'');let response:Response;
+  if(request.method==='GET'){response=await fetchApi(config,path,{headers});}
+  else if(request.method==='DELETE'&&id){response=await fetchApi(config,path,{method:'DELETE',headers});}
+  else if(request.method==='PUT'&&id){
+   const type=request.headers.get('content-type'),encoding=request.headers.get('content-encoding'),sizeRaw=request.headers.get('x-social-media-size'),sha=request.headers.get('x-social-media-sha256'),length=request.headers.get('content-length');
+   if(type!=='application/octet-stream'||(encoding&&encoding!=='identity')||!sizeRaw||!/^\d{1,9}$/.test(sizeRaw)||Number(sizeRaw)<1||!sha||!/^[a-f0-9]{64}$/.test(sha)||!request.body)return fail('MEDIA_INVALID',400);
+   const size=Number(sizeRaw);if(size>MAX_PRIVATE_BYTES)return fail('MEDIA_TOO_LARGE',413);
+   if(length!==null&&(!/^\d+$/.test(length)||Number(length)!==size))return fail('MEDIA_MISMATCH',409);
+   let count=0;const stream=request.body.pipeThrough(new TransformStream<Uint8Array,Uint8Array>({transform(chunk,controller){count+=chunk.byteLength;if(count>size)throw new Error('Upload exceeds declared size');controller.enqueue(chunk);},flush(){if(count!==size)throw new Error('Incomplete upload');}}));
+   const options:RequestInit&{duplex:'half'}={method:'PUT',headers:{...headers,'X-Social-Demo-Key':config.key,'Content-Type':'application/octet-stream','X-Social-Media-Size':sizeRaw,'X-Social-Media-Sha256':sha},body:stream,duplex:'half',cache:'no-store',redirect:'error',signal:AbortSignal.any([request.signal,AbortSignal.timeout(90000)])};
+   response=await fetch(config.base+path,options);
+  }else return fail('MEDIA_INVALID',400);
+  const raw=JSON.parse(await boundedText(response.body,MAX_RESPONSE));
+  if(!response.ok){const code=raw?.error?.code;if(typeof code==='string'&&knownErrors[response.status]?.includes(code))return fail(code,response.status);return fail('MEDIA_UNAVAILABLE',503);}
+  if(request.method==='DELETE')return raw?.ok===true?json({ok:true}):fail('MEDIA_UNAVAILABLE',503);
+  if(id){const receipt=privateReceipt(raw);if(receipt.id!==id)throw new Error('Mismatched asset');return json(receipt);}
+  return json({mediaMode:'private_local',items:mediaList(raw)});
+ }catch{return fail('MEDIA_UNAVAILABLE',503);}
 }

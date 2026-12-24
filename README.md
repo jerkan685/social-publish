@@ -4,7 +4,7 @@
 
 SocialPublish está pensado para organizar videos verticales para **Instagram Reels**, **Facebook Reels** y **TikTok** desde una interfaz web adaptable a escritorio y móvil. Cada destino conserva su propia descripción, consentimiento, configuración y resultado.
 
-> **Estado actual: demo funcional local.** El compositor, onboarding, historial, API NestJS, PostgreSQL, cuentas/sesiones locales, sandbox de conexiones OAuth y panel de métricas de ejemplo están implementados. Los resultados de publicación son simulados. No hay publicación en cuentas reales ni estadísticas de proveedor. No exponer el stack local a Internet.
+> **Estado actual: demo funcional local.** El compositor, onboarding, historial, API NestJS, PostgreSQL, cuentas/sesiones locales, sandbox de conexiones OAuth, subida privada opcional y panel de métricas de ejemplo están implementados. Los resultados de publicación son simulados. No hay publicación en cuentas reales ni estadísticas de proveedor. No exponer el stack local a Internet.
 
 [Instalación rápida](#instalación-rápida) · [Tutorial visual](#tutorial-visual) · [Conectar redes](#conectar-redes-requisitos-reales) · [Pruebas](#pruebas-y-calidad) · [Arquitectura](#arquitectura)
 
@@ -17,7 +17,7 @@ SocialPublish está pensado para organizar videos verticales para **Instagram Re
 | Función | Estado actual |
 |---|---|
 | Onboarding y elección de destinos | Disponible |
-| Selección y vista previa de video propio | Disponible; se mantiene en el navegador |
+| Selección y vista previa de video propio | Disponible; subida privada local opcional, nunca a redes |
 | Descripción general y personalizada por red | Disponible |
 | Revisión previa y consentimiento explícito | Disponible |
 | Publicaciones independientes, estados y reintentos | Simulación local; TikTok es borrador |
@@ -25,7 +25,8 @@ SocialPublish está pensado para organizar videos verticales para **Instagram Re
 | Registro/login y sesión revocable; historial por workspace | Modo autenticado local opcional; sin verificación de correo |
 | Conexiones de Instagram, Facebook y TikTok | Sandbox local de autorización separada; autorización real pendiente |
 | Vistas, interacciones y rendimiento | Ejemplo marcado como ficticio; métricas reales pendientes |
-| Upload de producción, worker y publicación real | Pendiente |
+| Transferencia y FFprobe local aislado | Disponible en modo de medios privado |
+| Object storage productivo, worker de publicación real | Pendiente |
 
 ## Instalación rápida
 
@@ -108,8 +109,21 @@ No utilizar `down -v` salvo que se quiera eliminar deliberadamente la base y el 
 | Panel + API + PostgreSQL, workspace común | Los anteriores + `compose.connected.yaml` |
 | Panel + API + PostgreSQL con cuentas y workspaces | Los anteriores + `compose.auth.yaml` |
 | Sandbox OAuth de prueba, sin acceso externo | Los anteriores + `compose.oauth.yaml` |
+| Subida de video real y validación privada local | Los anteriores + `compose.media.yaml` |
 
 Ver [Docker y desarrollo](docs/DOCKER.md), [demo conectada](docs/CONNECTED-DEMO.md), [persistencia](docs/PERSISTENCE-DEMO.md), [autenticación](docs/AUTH-DEMO.md) y [conexiones de prueba](docs/OAUTH-SANDBOX.md) para comandos alternativos y diagnóstico.
+
+### 5. Probar transferencia privada real
+
+Para enviar los bytes del archivo al servidor local y verificar el formato mediante FFprobe aislado, añadir la capa opcional [medios privados](docs/PRIVATE-MEDIA.md):
+
+```sh
+docker compose -f compose.yaml -f compose.persistence.yaml -f compose.connected.yaml -f compose.auth.yaml -f compose.oauth.yaml -f compose.media.yaml up --build -d --wait
+```
+
+Usar los mismos seis archivos para detener con `down`. API y validador comparten un volumen privado; el validador no tiene red ni credenciales. Los videos vencen a las 24 horas, tienen cuota local y pueden eliminarse desde Cuentas → Biblioteca de videos. La publicación sigue siendo simulada.
+
+![Biblioteca privada real en móvil después de verificar un archivo sintético](docs/images/media-biblioteca.webp)
 
 ### Variables de configuración
 
@@ -128,6 +142,8 @@ Compose configura los valores apropiados. Las variables de secreto apuntan a **a
 | `SOCIAL_AUTH_MODE` | `local` activa cuentas en front/API y exige gateway + PostgreSQL |
 | `SOCIAL_OAUTH_MODE` | `sandbox` activa conexiones de prueba en front/API; exige auth |
 | `SOCIAL_OAUTH_VAULT_KEY_FILE` | Archivo de clave de cifrado AES-GCM montado solo en API |
+| `SOCIAL_MEDIA_MODE` | `local` habilita transferencia privada y requiere auth |
+| `SOCIAL_MEDIA_ROOT` | Ruta absoluta del volumen privado en API y validador |
 
 ## Tutorial visual
 
@@ -153,7 +169,7 @@ Seleccionar **Comenzar** y elegir las redes a utilizar en la demo. La guía recu
 4. Escribir una descripción general o personalizarla en la pestaña de cada red.
 5. Ver la vista previa y pulsar **Revisar publicación**.
 
-En modo conectado se registra su huella SHA-256 y datos de la solicitud, **no se transfieren los bytes a terceros ni se guarda el nombre/caption en PostgreSQL**.
+En modo conectado se registra la huella SHA-256 y datos de la solicitud. Con el modo de medios activado, los bytes se transfieren al almacenamiento local privado y el formato se comprueba con un validador aislado. **No se transfieren a terceros ni se guarda nombre/caption en PostgreSQL**.
 
 ![Compositor real con video y descripción de ejemplo](docs/images/03-compositor.webp)
 
@@ -254,6 +270,8 @@ Las suites conectadas arrancan Next.js y NestJS locales con videos sintéticos. 
 | `npm run test:auth:browser` | Login, cookie HttpOnly, aislamiento y logout; DB `socialpublish_auth_test` |
 | `npm run test:oauth:postgres` | Estados, permisos, cifrado y replay; DB `socialpublish_oauth_test` |
 | `npm run test:oauth:browser` | Consentimiento por red, denegación/desconexión, aislamiento; DB `socialpublish_oauth_test` |
+| `npm run test:media:postgres` | Bytes, hash, FFprobe, aislamiento y replay; DB `socialpublish_media_test` |
+| `npm run test:media:browser` | Video sintético real, biblioteca, eliminación; DB `socialpublish_media_test` |
 | `npm run test:security` | Preflight de configuración y secretos |
 | `npm run check:docs` | Markdown, skills y referencias locales |
 

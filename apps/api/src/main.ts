@@ -1,3 +1,4 @@
+import {LocalMediaStore,mediaConfig} from './media-store.ts';
 import {openOAuthStore,vaultConfig,type PostgresOAuthStore} from './oauth-store.ts';
 import {openAuthStore,type PostgresAuthStore} from './auth-store.ts';
 import {gatewayConfig} from './gateway-auth.ts';
@@ -14,7 +15,8 @@ try{
  const authMode=process.env.SOCIAL_AUTH_MODE??'off';
  if(authMode==='local'){if(!gateway||persistence!=='postgres')throw new Error('Auth needs gateway + PostgreSQL');auth=await openAuthStore(postgresConfig(process.env));}else if(authMode!=='off')throw new Error('Invalid auth mode');
  const vault=vaultConfig(process.env);if(vault){if(!auth)throw new Error('OAuth sandbox needs authenticated mode');oauth=await openOAuthStore(postgresConfig(process.env),vault);}
- const app=await createApplication(store,gateway,auth,oauth);app.enableShutdownHooks(['SIGINT','SIGTERM']);await app.listen(port,gateway?.mode==='container'?'0.0.0.0':'127.0.0.1');
+ const mediaRoot=mediaConfig(process.env);if(mediaRoot&&!auth)throw new Error('Private media requires authenticated mode');const media=mediaRoot?new LocalMediaStore(mediaRoot):null;await media?.init();
+ const app=await createApplication(store,gateway,auth,oauth,media);app.enableShutdownHooks(['SIGINT','SIGTERM']);await app.listen(port,gateway?.mode==='container'?'0.0.0.0':'127.0.0.1');
  console.log(`SocialPublish API SIMULACIÓN LOCAL: http://127.0.0.1:${port}/v1/health (${persistence}; sin integraciones reales)`);
 }catch{
  // Never print raw connection options, credentials or SQL errors.

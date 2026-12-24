@@ -1,3 +1,4 @@
+import {MediaError} from './media-store.ts';
 import {readFileSync,statSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {Pool,type PoolClient,type PoolConfig} from 'pg';
@@ -12,7 +13,7 @@ export class PostgresPublicationStore implements DemoPublicationStore {
   // Idle-client error events must not become uncaught process errors or raw logs.
   pool.on('error',()=>{});
  }
- private async query<T>(work:()=>Promise<T>):Promise<T>{try{return await work()}catch(e){if(e instanceof DomainError||e instanceof StoreFailure)throw e;throw new StoreFailure('STORE_UNAVAILABLE');}}
+ private async query<T>(work:()=>Promise<T>):Promise<T>{try{return await work()}catch(e){if(e instanceof DomainError||e instanceof StoreFailure||e instanceof MediaError)throw e;throw new StoreFailure('STORE_UNAVAILABLE');}}
  private async tx<T>(work:(client:PoolClient)=>Promise<T>):Promise<T>{
   return this.query(async()=>{
    const client=await this.pool.connect();let discard=false;
@@ -32,7 +33,7 @@ export class PostgresPublicationStore implements DemoPublicationStore {
    await client.query(sql);await client.query('INSERT INTO sp_demo_schema_migrations(version,checksum) VALUES($1,$2)',[VERSION,checksum]);
   });
  }
- async create(input:Request,key:string):Promise<DemoView>{
+ async create(input:Request,key:string,validateNew?:()=>Promise<void>):Promise<DemoView>{
   const {request,hash}=prepare(input,key);
   return this.tx(async client=>{
    // Serialize only this demo workspace, including across pools/processes. The
@@ -43,7 +44,7 @@ export class PostgresPublicationStore implements DemoPublicationStore {
    assertFresh(request,this.now());const capacity=await client.query<{count:number}>('SELECT count(*)::int AS count FROM sp_demo_publications WHERE workspace_id=$1',[request.workspaceId]);
    if(capacity.rows[0].count>=MAX_DEMO_BATCHES)throw new StoreFailure('CAPACITY_EXCEEDED');
    // Transaction includes simulation only. Never extend it to real provider calls.
-   const view=await settleDemo(request,key);
+   await validateNew?.();const view=await settleDemo(request,key);
    await client.query('INSERT INTO sp_demo_publications(workspace_id,idempotency_key,payload_fingerprint,batch_id,result) VALUES($1,$2,$3,$4,$5)',[request.workspaceId,key,hash,view.id,JSON.stringify(view)]);
    return view;
   });
