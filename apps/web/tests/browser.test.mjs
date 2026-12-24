@@ -31,14 +31,15 @@ after(async()=>{
   server?.kill();
   if(fixtureDir)await rm(fixtureDir,{force:true,recursive:true});
 });
-async function newPage(width,height) {
+async function newPage(width,height,freshGuide=false) {
   const context=await browser.newContext({viewport:{width,height}});
   await context.route('**/*',route=>route.request().url().startsWith(baseUrl)||route.request().url().startsWith('blob:')?route.continue():route.abort());
   const page=await context.newPage();
+  if(!freshGuide)await context.addInitScript(()=>{if(!localStorage.getItem('socialpublish.demo.onboarding.v1'))localStorage.setItem('socialpublish.demo.onboarding.v1',JSON.stringify({version:1,step:0,status:'skipped',destinations:['instagram','facebook','tiktok']}));});
   const errors=[];
   page.on('pageerror',e=>errors.push(String(e)));
   await page.goto(baseUrl);
-  await page.getByRole('heading',{name:'Nueva publicación.'}).waitFor();
+  await page.getByRole('heading',{name:freshGuide?/Un video.*Muchas posibilidades/s:'Nueva publicación.'}).waitFor();
   return {page,context,errors};
 }
 async function selectVideo(page) {
@@ -208,4 +209,73 @@ test('post-merge QA: restored pending outcome cannot be re-sent after reload',as
     assert.equal(await page.getByText('Publicado (demo)',{exact:true}).count(),0);
     assert.deepEqual(errors,[]);
   }finally{await context.close();}
+});
+test('onboarding desktop: welcome, separate destinations, resume then complete',async()=>{
+ const {page,context,errors}=await newPage(1440,1000,true);
+ try{
+  await noOverflow(page);
+  if(screenshots)await page.screenshot({path:join(screenshots,'SocialPublish_Onboarding_Bienvenida.png'),fullPage:true});
+  await page.getByRole('button',{name:'Comenzar',exact:true}).click();
+  await page.getByRole('heading',{name:'Conecta a tu ritmo.'}).waitFor();
+  if(screenshots)await page.screenshot({path:join(screenshots,'SocialPublish_Onboarding_Redes.png'),fullPage:true});
+  const fb=page.getByRole('checkbox',{name:'Incluir Facebook en mi guía'});
+  await page.locator('.guide-platform').filter({has:fb}).click();assert.equal(await fb.isChecked(),false);
+  assert.equal(await page.getByRole('checkbox',{name:'Incluir Instagram en mi guía'}).isChecked(),true);
+  assert.equal(await page.getByRole('checkbox',{name:'Incluir TikTok en mi guía'}).isChecked(),true);
+  await page.reload();await page.getByRole('heading',{name:'Conecta a tu ritmo.'}).waitFor();assert.equal(await fb.isChecked(),false);
+  await page.getByRole('button',{name:'Continuar',exact:true}).click();
+  await page.getByRole('heading',{name:/Crea una vez/}).waitFor();
+  await page.getByRole('button',{name:'Continuar',exact:true}).click();
+  await page.getByRole('heading',{name:'¡Todo listo para empezar!'}).waitFor();
+  await page.getByRole('button',{name:'Ir al panel',exact:true}).click();
+  await page.getByRole('heading',{name:'Nueva publicación.'}).waitFor();
+  assert.equal(await page.getByRole('checkbox',{name:'Seleccionar Facebook'}).isChecked(),false);
+  assert.equal(await page.getByRole('checkbox',{name:'Seleccionar TikTok'}).isChecked(),true);
+  await page.reload();await page.getByRole('heading',{name:'Nueva publicación.'}).waitFor();
+  assert.equal(await page.getByRole('checkbox',{name:'Seleccionar Facebook'}).isChecked(),false);
+  assert.deepEqual(errors,[]);
+ }finally{await context.close();}
+});
+test('onboarding mobile: skip, resume from panel, preserve existing composer',async()=>{
+ const {page,context,errors}=await newPage(320,720,true);
+ try{
+  await noOverflow(page);
+  if(screenshots)await page.screenshot({path:join(screenshots,'SocialPublish_Onboarding_Movil.png'),fullPage:false});
+  await page.getByRole('button',{name:'Saltar por ahora'}).click();
+  await page.getByRole('heading',{name:'Nueva publicación.'}).waitFor();
+  await selectVideo(page);await page.getByLabel('Descripción').fill('Borrador preservado');
+  await page.getByRole('button',{name:'Abrir guía de inicio'}).click();
+  await page.getByRole('heading',{name:/Un video.*Muchas posibilidades/s}).waitFor();
+  await page.getByRole('button',{name:'Comenzar',exact:true}).click();
+  await page.getByRole('heading',{name:'Conecta a tu ritmo.'}).waitFor();await noOverflow(page);
+  const ig=page.getByRole('checkbox',{name:'Incluir Instagram en mi guía'});
+  await page.locator('.guide-platform').filter({has:ig}).click();assert.equal(await ig.isChecked(),false);
+  await page.getByRole('button',{name:'Volver al panel'}).click();
+  await page.getByRole('heading',{name:'Nueva publicación.'}).waitFor();
+  assert.equal(await page.getByLabel('Descripción').inputValue(),'Borrador preservado');
+  assert.equal(await page.locator('video').count(),1);
+  assert.equal(await page.getByRole('checkbox',{name:'Seleccionar Instagram'}).isChecked(),true);
+  await page.reload();await page.getByRole('heading',{name:'Nueva publicación.'}).waitFor();await noOverflow(page);
+  assert.deepEqual(errors,[]);
+ }finally{await context.close();}
+});
+test('onboarding mobile: can finish without selecting a network and nothing is connected',async()=>{
+ const {page,context,errors}=await newPage(390,844,true);
+ try{
+  await page.getByRole('button',{name:'Comenzar',exact:true}).click();
+  await page.getByRole('heading',{name:'Conecta a tu ritmo.'}).waitFor();
+  if(screenshots)await page.screenshot({path:join(screenshots,'SocialPublish_Onboarding_Redes_Movil.png'),fullPage:true});
+  for(const p of ['Instagram','Facebook','TikTok']){
+    const cb=page.getByRole('checkbox',{name:'Incluir '+p+' en mi guía'});
+    await page.locator('.guide-platform').filter({has:cb}).click();assert.equal(await cb.isChecked(),false);
+  }
+  await page.getByRole('button',{name:'Continuar',exact:true}).click();await noOverflow(page);
+  await page.getByRole('button',{name:'Continuar',exact:true}).click();
+  await page.getByRole('heading',{name:'¡Todo listo para empezar!'}).waitFor();await noOverflow(page);
+  await page.getByRole('button',{name:'Ir al panel',exact:true}).click();
+  for(const p of ['Instagram','Facebook','TikTok'])assert.equal(await page.getByRole('checkbox',{name:'Seleccionar '+p}).isChecked(),false);
+  await page.getByRole('button',{name:'Cuentas',exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:'Pendiente de integración'}).count(),3);
+  assert.deepEqual(errors,[]);
+ }finally{await context.close();}
 });

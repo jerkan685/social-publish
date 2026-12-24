@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Abre http://localhost:3000. Para probar la compilación de producción:
+Abre http://localhost:3000. La primera visita muestra la guía de bienvenida: cuatro pasos, preferencias de las tres redes separadas, progreso local persistido, salto y reapertura. No conecta cuentas reales. Volver desde la guía no elimina el borrador actual. Para probar la compilación de producción:
 
 ```bash
 npm run build

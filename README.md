@@ -13,7 +13,7 @@ npm run install:apps
 npm run dev:web
 ```
 
-Abrir http://localhost:3000. Seleccionar un video propio desde el equipo, editar textos, elegir destinos, revisar consentimiento y simular publicaciones. Los datos de la demo son ficticios; no se suben videos a ninguna red.
+Abrir http://localhost:3000. En la primera visita aparece una guía de cuatro pasos con selección independiente por red; es opcional, recuerda el progreso en este navegador y se puede reabrir desde Guía de inicio. Seleccionar un video propio desde el equipo, editar textos, elegir destinos, revisar consentimiento y simular publicaciones. Los datos de la demo son ficticios; no se suben videos a ninguna red.
 
 En otra terminal para ejecutar la API local de referencia:
 
@@ -35,7 +35,7 @@ npm run test:all  # dominio, API, web, build y documentación
 npm run test:browser # E2E Chromium; requiere FFmpeg y navegador instalado tras build web
 ```
 
-Para E2E, si no se usa el Chromium administrado por Playwright, configurar `CHROMIUM_PATH` con un ejecutable compatible; ver [comandos y requisitos del frontend](apps/web/README.md). Sin GitHub Actions por defecto. La matriz QA distingue pruebas ejecutadas, simulación y requisitos pendientes. No registrar tokens, medios de clientes ni secretos en el repositorio.
+Para E2E, si no se usa el Chromium administrado por Playwright, configurar `CHROMIUM_PATH` con un ejecutable compatible; ver [comandos y requisitos del frontend](apps/web/README.md). GitHub Actions QA autorizado en este repositorio público: pruebas locales en cada PR a main y push a main, sin credenciales de proveedor ni despliegue. La matriz QA distingue pruebas ejecutadas, simulación y requisitos pendientes. No registrar tokens, medios de clientes ni secretos en el repositorio.
 
 ## Arquitectura y decisiones
 
@@ -55,6 +55,8 @@ Para E2E, si no se usa el Chromium administrado por Playwright, configurar `CHRO
 - [Evidencia de pruebas de la primera entrega](docs/QA-RESULTS.md)
 - [QA posterior al PR #1](docs/QA-POST-PR1.md)
 - [Flujo OAuth del panel](docs/OAUTH-UX-FLOW.md)
+- [Onboarding y criterios de cierre del MVP](docs/ONBOARDING-MVP-GATE.md)
+- [QA del onboarding](docs/QA-ONBOARDING.md)
 - [Errores, reintentos y reconciliación](docs/ERROR-HANDLING.md)
 - [Procedimientos operativos](docs/OPERATIONS-RUNBOOK.md)
 - [Roadmap inicial](docs/ROADMAP.md)

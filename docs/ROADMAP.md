@@ -51,7 +51,7 @@ Aceptación: draft no se confunde con post público; cuenta sin aprobación no p
 
 ## Política de pruebas
 
-Ejecutar localmente al comienzo; GitHub Actions opt-in cuando el propietario autorice consumo. No publicar en redes reales durante tests unitarios. Utilizar mocks deterministas, entorno PostgreSQL efímero y cuentas de sandbox autorizadas. Informar por separado casos simulados, integración, revisión API y validación real. PRs pequeños y con criterios de aceptación.
+Ejecutar localmente al comienzo; GitHub Actions QA autorizado el 24/12/2026; ejecutar sólo pruebas con permisos de lectura. No publicar en redes reales durante tests unitarios. Utilizar mocks deterministas, entorno PostgreSQL efímero y cuentas de sandbox autorizadas. Informar por separado casos simulados, integración, revisión API y validación real. PRs pequeños y con criterios de aceptación.
 
 ### Casos críticos adicionales al núcleo
 | Caso | Esperado |

@@ -8,7 +8,7 @@ Fecha: 24/12/2026. Referencias: [plan maestro y requisitos](MASTER-PLAN.md), [ar
 - **PLAN / U:** unitario determinista o property/fuzz test por incorporar.
 - **PLAN / I:** integración local real (PostgreSQL/S3/FFmpeg, mock HTTP oficial, no conexión a redes sociales reales).
 - **PLAN / E2E:** browser y app real, entorno local con proveedores simulados.
-- **PLAN / LIVE:** prueba con cuenta/sandbox autorizado, credenciales propias/media con derechos, requisitos y review verificados. Solo bajo consentimiento explícito de ejecución. No consumir GitHub Actions ni publicar en producción desde este plan.
+- **PLAN / LIVE:** prueba con cuenta/sandbox autorizado, credenciales propias/media con derechos, requisitos y review verificados. Solo bajo consentimiento explícito de ejecución. Los tests LIVE no se ejecutan en GitHub Actions ni publican en producción desde este plan; las suites locales simuladas pueden correr en el workflow QA autorizado.
 - **PLAN / OPS:** seguridad, carga, backup/recovery y medición controlada antes de beta.
 
 P0: riesgo fuga/duplicación/envío no autorizado/pérdida datos o publicación engañosa; bloquea release. P1: funcionalidad principal/recuperación o UX crítica; bloquea funcionalidad afectada. P2: mejora diferida. Todo caso no ejecutado está pendiente por diseño, no fallado.
@@ -216,4 +216,4 @@ result: PASS|FAIL|SKIP
 defect_id_and_severity:
 ```
 
-Gate por hito del plan: todos los casos P0 y P1 aplicables deben pasar con evidencia del nivel declarado o la funcionalidad permanece fuera del release; rerun tras cambios. Los LIVE bloqueados por acceso o aprobación no se cuentan como FAIL del núcleo ni equivalen a PASS de integración. Cerrar la entrega con total real (pasaron/fallaron/skip), matriz planificada restante, nombre de branch/commit, limitaciones y pruebas que aún requieren cuenta autorizada o entorno productivo.
+Consultar [gate final del MVP](ONBOARDING-MVP-GATE.md). Gate por hito del plan: todos los casos P0 y P1 aplicables deben pasar con evidencia del nivel declarado o la funcionalidad permanece fuera del release; rerun tras cambios. Los LIVE bloqueados por acceso o aprobación no se cuentan como FAIL del núcleo ni equivalen a PASS de integración. Cerrar la entrega con total real (pasaron/fallaron/skip), matriz planificada restante, nombre de branch/commit, limitaciones y pruebas que aún requieren cuenta autorizada o entorno productivo.

@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { Icon, type IconName } from './icons';
+import { Onboarding } from './onboarding';
+import { ONBOARDING_KEY, newGuide, restoreGuide, advanceGuide, backGuide, skipGuide, reopenGuide, toggleGuideDestination, type GuideState } from '../lib/onboarding';
 import { PLATFORMS, PLATFORM_INFO, DEMO_HISTORY_KEY, emptyCaptions, validateFile, validateMedia, validateComposer, makeBatch, settleTarget, retryTarget, getBatchState, restoreHistory, formatDuration, type Platform, type Media, type Batch, type Scenario, type Target } from '../lib/demo';
 
 type Section = 'compose'|'history'|'accounts';
@@ -22,6 +24,8 @@ const brand = (platform:Platform) => <span className={`platform-icon ${platform}
 
 export default function SocialPublish() {
   const [section,setSection] = useState<Section>('compose');
+  const [guide,setGuide] = useState<GuideState|null>(null);
+  const [guideReopened,setGuideReopened] = useState(false);
   const [history,setHistory] = useState<Batch[]>([]);
   const [historyWarning,setHistoryWarning] = useState('');
   const [hydrated,setHydrated] = useState(false);
@@ -50,8 +54,16 @@ export default function SocialPublish() {
   const timers=useRef<ReturnType<typeof setTimeout>[]>([]);
   const reviewRef=useRef<HTMLDivElement|null>(null);
   const previousFocus=useRef<HTMLElement|null>(null);
+  const guideBeforeReopen=useRef<GuideState|null>(null);
 
   useEffect(()=> {
+    let restoredGuide=newGuide();
+    try {restoredGuide=restoreGuide(localStorage.getItem(ONBOARDING_KEY));} catch {}
+    setGuide(restoredGuide);
+    if(restoredGuide.status==='completed'){
+      setSelected([...restoredGuide.destinations]);
+      if(restoredGuide.destinations.length)setPreviewPlatform(restoredGuide.destinations[0]);
+    }
     try {
       const restored=restoreHistory(localStorage.getItem(DEMO_HISTORY_KEY));
       setHistory(restored.batches);
@@ -60,6 +72,10 @@ export default function SocialPublish() {
     setHydrated(true);
     return ()=> { if(currentUrl.current)URL.revokeObjectURL(currentUrl.current); timers.current.forEach(clearTimeout); };
   },[]);
+  useEffect(()=> {
+    if(!guide)return;
+    try {localStorage.setItem(ONBOARDING_KEY,JSON.stringify(guide));} catch {}
+  },[guide]);
   useEffect(()=> {
     if (!hydrated) return;
     try {localStorage.setItem(DEMO_HISTORY_KEY,JSON.stringify(history.slice(0,50)));} catch {}
@@ -164,6 +180,28 @@ export default function SocialPublish() {
   }
   function navigate(next:Section){setSection(next);setNotice('');setClearWarning(false);}
   const title = section==='compose'?'Nueva publicación':section==='history'?'Historial de publicaciones':'Cuentas y conexiones';
+  function guideNext(){
+    if(!guide)return;
+    const next=advanceGuide(guide);
+    if(next.status==='completed'&&!guideReopened){
+      setSelected([...next.destinations]);
+      if(next.destinations.length)setPreviewPlatform(next.destinations[0]);
+    }
+    setGuide(next);
+    if(next.status==='completed'){setGuideReopened(false);guideBeforeReopen.current=null;}
+  }
+  function guideSkip(){
+    if(!guide)return;
+    setGuide(guideReopened&&guideBeforeReopen.current?guideBeforeReopen.current:skipGuide(guide));
+    guideBeforeReopen.current=null;setGuideReopened(false);
+  }
+  function showGuide(){
+    if(review)closeReview();
+    guideBeforeReopen.current=guide;
+    setGuideReopened(true);setGuide(old=>reopenGuide(old??newGuide()));
+  }
+  if(!guide)return <main className="guide-loader" aria-label="Cargando SocialPublish"><span className="guide-brand-icon"><Icon name="sparkles"/></span><strong>SocialPublish.</strong></main>;
+  if(guide.status==='in_progress')return <Onboarding state={guide} onNext={guideNext} onBack={()=>setGuide(old=>old?backGuide(old):old)} onSkip={guideSkip} onToggle={p=>setGuide(old=>old?toggleGuideDestination(old,p):old)} reopened={guideReopened}/>;
 
   return <div className="shell">
     <aside className="sidebar">
@@ -175,6 +213,7 @@ export default function SocialPublish() {
       <p className="nav-label">WORKSPACE</p>
       <nav aria-label="Navegación principal" className="nav">
         {navs.map(n=><button key={n.key} onClick={()=>navigate(n.key)} className={`nav-button ${section===n.key?'active':''}`} aria-label={n.label} aria-current={section===n.key?'page':undefined}><Icon name={n.icon}/><span>{n.label}</span>{section===n.key&&<span className="nav-active-dot"/>}</button>)}
+        <button className="nav-button guide-nav-button" onClick={showGuide} aria-label="Abrir guía de inicio"><Icon name="sparkles"/><span>Guía de inicio</span></button>
       </nav>
       <div className="sidebar-divider"/>
       <p className="nav-label">PLATAFORMAS</p>

@@ -1,12 +1,12 @@
 # SocialPublish — plan maestro de ingeniería y producto
 
-**Versión:** 1.0 · 24/12/2026. Documento de ejecución, no certificado de producto terminado. Complementa el [roadmap original](ROADMAP.md), la [arquitectura](ARCHITECTURE.md) y los [requisitos de APIs](PLATFORM-APIS.md). Los próximos hitos dependen de prueba técnica y permisos reales, no de una fecha inventada.
+**Versión:** 1.0 · 24/12/2026. Documento de ejecución, no certificado de producto terminado. Complementa el [roadmap original](ROADMAP.md), la [arquitectura](ARCHITECTURE.md) y los [requisitos de APIs](PLATFORM-APIS.md). Los próximos hitos dependen de prueba técnica y permisos reales, no de una fecha inventada. Ver [criterios obligatorios de cierre del MVP](ONBOARDING-MVP-GATE.md).
 
 ## Visión y alcance
 
 Una sola subida y tres destinos de video vertical en una experiencia de escritorio y móvil clara. Cada cuenta decide qué se publica, el texto y las opciones permitidas, y conserva confirmación independiente. Un usuario debe poder recuperar una publicación parcial sin duplicar las que ya completaron.
 
-**MVP:** login de aplicación, workspaces, roles, conexiones autorizadas y su estado, biblioteca de video, compositor, preflight, revisión, envío asíncrono, historial/resultados y acciones seguras. Instagram Reels y Facebook Reels son objetivos de integración; TikTok ofrece borrador/manual cuando elegible, y Direct Post público solamente si se demuestra aprobación y acceso. No se ofrece garantía de tres publicaciones públicas simultáneas. No se construye un automatizador de navegador ni una herramienta para evadir revisiones de proveedores.
+**MVP:** onboarding opcional de cuatro pasos, login de aplicación, workspaces, roles, conexiones autorizadas y su estado, biblioteca de video, compositor, preflight, revisión, envío asíncrono, historial/resultados y acciones seguras. Instagram Reels y Facebook Reels son objetivos de integración; TikTok ofrece borrador/manual cuando elegible, y Direct Post público solamente si se demuestra aprobación y acceso. No se ofrece garantía de tres publicaciones públicas simultáneas. No se construye un automatizador de navegador ni una herramienta para evadir revisiones de proveedores.
 
 **Diferido:** calendario avanzado, edición audiovisual, copy por IA, analytics, pagos, auto-repost, aplicaciones móviles nativas y Redis sin evidencia de carga. No se añaden redes distintas a las tres solicitadas antes de aprobar el núcleo. El alcance de cuentas/planes comerciales se decide después de confirmar la viabilidad de TikTok.
 
@@ -17,7 +17,7 @@ Una sola subida y tres destinos de video vertical en una experiencia de escritor
 3. Nunca se muestra "Publicado" por un 200 HTTP, transferencia completa, ID recibido, borrador o estado simulado.
 4. Credenciales server-side cifradas, archivos privados, permisos por tenant/rol y estado de conexión vigente. API y worker verifican ownership.
 5. Proteger original y aspectos artísticos; no recortar, ampliar, degradar ni alterar sin aprobación. Aplicar perfil compatible por destino según preflight.
-6. Evidencia antes de merge/deploy: reproducir pruebas, resultados y limitaciones, sin consumir GitHub Actions por defecto.
+6. Evidencia antes de merge/deploy: reproducir pruebas, resultados y limitaciones, usando QA local y GitHub Actions de solo lectura autorizados; nunca publicar ni desplegar desde las pruebas.
 
 ## Backlog de requisitos y criterios de aceptación
 
