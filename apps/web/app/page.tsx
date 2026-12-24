@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { Icon, type IconName } from './icons';
 import { Onboarding } from './onboarding';
+import {AuthBoundary} from './auth-boundary';
+import {viewHeaders,type Identity} from '../lib/auth-contract';
 import {ServerHistory} from './server-history';
 import {decodePublication,makePending,type PendingDemo} from '../lib/connected-contract';
 import { MetricsDashboard } from './metrics-dashboard';
@@ -28,12 +30,14 @@ const outcomes: Record<Target['status'],{label:string; tone:string; text:string}
 const formatBytes = (n:number) => n<1024*1024?`${Math.max(1,Math.round(n/1024))} KB`:`${(n/(1024*1024)).toFixed(1)} MB`;
 const brand = (platform:Platform) => <span className={`platform-icon ${platform}`}><Icon name={platform}/></span>;
 
-export default function SocialPublish() {
+export default function Page(){return <AuthBoundary render={(identity,onLogout,onSessionChanged)=><SocialPublish key={identity?.workspaceId??'local'} identity={identity} onLogout={onLogout} onSessionChanged={onSessionChanged}/>}/>;}
+function SocialPublish({identity,onLogout,onSessionChanged}:{identity?:Identity;onLogout:()=>Promise<void>;onSessionChanged:()=>void}){
+  const guideKey=identity?ONBOARDING_KEY+'.'+identity.workspaceId:ONBOARDING_KEY;
   const [section,setSection] = useState<Section>('compose');
   const [metricBatchId,setMetricBatchId] = useState<string|null>(null);
   const [guide,setGuide] = useState<GuideState|null>(null);
   const [guideReopened,setGuideReopened] = useState(false);
-  const {history,warning:historyWarning,ready:historyReady,mutate:changeHistory,dismissWarning:clearHistoryWarning,markActive,clearActive} = useLocalHistory();
+  const {history,warning:historyWarning,ready:historyReady,mutate:changeHistory,dismissWarning:clearHistoryWarning,markActive,clearActive} = useLocalHistory(!identity);
   const [guideStorageWarning,setGuideStorageWarning] = useState('');
   const [file,setFile] = useState<File|null>(null);
   const [videoUrl,setVideoUrl] = useState('');
@@ -72,10 +76,11 @@ export default function SocialPublish() {
     const version=++connectionGeneration.current;
     setConnection('checking');
     try{
-      const r=await fetch('/api/demo/connection',{cache:'no-store',signal:AbortSignal.timeout(19000)});
+      const r=await fetch('/api/demo/connection',{cache:'no-store',signal:AbortSignal.timeout(19000),headers:viewHeaders(identity?.workspaceId)});
       const data=await r.json();
       if(version!==connectionGeneration.current)return;
-      setConnection(r.ok&&data.mode==='local_simulation'&&data.connected===false?'local':r.ok&&data.mode==='connected_demo'&&data.connected===true?'connected':'unavailable');
+      if(identity&&(r.status===401||r.status===409)){onSessionChanged();return;}
+      setConnection(!identity&&r.ok&&data.mode==='local_simulation'&&data.connected===false?'local':r.ok&&data.mode==='connected_demo'&&data.connected===true?'connected':'unavailable');
     }catch{if(version===connectionGeneration.current)setConnection('unavailable');}
   }
   useEffect(()=>{void checkConnection();return()=>{connectionGeneration.current++;};},[]);
@@ -87,7 +92,7 @@ export default function SocialPublish() {
   },[pendingDemo,submitting]);
   useEffect(()=> {
     let restoredGuide=newGuide();
-    try {restoredGuide=restoreGuide(localStorage.getItem(ONBOARDING_KEY));} catch {setGuideStorageWarning('No pudimos leer la guía guardada. Puedes continuar en esta pestaña.');}
+    try {restoredGuide=restoreGuide(localStorage.getItem(guideKey));} catch {setGuideStorageWarning('No pudimos leer la guía guardada. Puedes continuar en esta pestaña.');}
     setGuide(restoredGuide);
     if(restoredGuide.status==='completed'){
       setSelected([...restoredGuide.destinations]);
@@ -97,7 +102,7 @@ export default function SocialPublish() {
   },[]);
   useEffect(()=> {
     if(!guide)return;
-    try {localStorage.setItem(ONBOARDING_KEY,JSON.stringify(guide));} catch {setGuideStorageWarning('No pudimos guardar el progreso de la guía. Puedes continuar en esta pestaña.');}
+    try {localStorage.setItem(guideKey,JSON.stringify(guide));} catch {setGuideStorageWarning('No pudimos guardar el progreso de la guía. Puedes continuar en esta pestaña.');}
   },[guide]);
   useEffect(()=> {
     if (review) {
@@ -186,10 +191,11 @@ export default function SocialPublish() {
   async function sendConnected(pending:PendingDemo){
     setServerError('');
     try{
-      const r=await fetch('/api/demo/publications',{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':pending.key},body:JSON.stringify(pending.body),cache:'no-store',signal:AbortSignal.timeout(12000)});
+      const r=await fetch('/api/demo/publications',{method:'POST',headers:{...viewHeaders(identity?.workspaceId),'Content-Type':'application/json','Idempotency-Key':pending.key},body:JSON.stringify(pending.body),cache:'no-store',signal:AbortSignal.timeout(12000)});
       const response=await r.json();
       if(!r.ok){
         const code=response?.error?.code;
+        if(identity&&(r.status===401||code==='SESSION_CHANGED')){setServerError('La sesión dejó de ser válida. No se enviará la solicitud a otro espacio.');onSessionChanged();return;}
         if(([400,409,413,415].includes(r.status)&&['INVALID_REQUEST','CONSENT_EXPIRED','IDEMPOTENCY_CONFLICT','PAYLOAD_TOO_LARGE','UNSUPPORTED_MEDIA_TYPE'].includes(code))||(r.status===503&&code==='CAPACITY_EXCEEDED')){
           setPendingDemo(null);setServerError(code==='CONSENT_EXPIRED'?'La confirmación venció. Revisa y confirma otra vez.':code==='CAPACITY_EXCEEDED'?'El historial de la demo está lleno. No se creó una publicación.':'El servidor rechazó la solicitud. Revisa los datos antes de confirmar de nuevo.');
           return;
@@ -265,7 +271,7 @@ export default function SocialPublish() {
     setGuideReopened(true);setGuide(old=>reopenGuide(old??newGuide()));
   }
   if(!guide||!historyReady)return <main className="guide-loader" aria-label="Cargando SocialPublish"><span className="guide-brand-icon"><Icon name="sparkles"/></span><strong>SocialPublish.</strong></main>;
-  if(guide.status==='in_progress')return <Onboarding state={guide} onNext={guideNext} onBack={()=>setGuide(old=>old?backGuide(old):old)} onSkip={guideSkip} onToggle={p=>setGuide(old=>old?toggleGuideDestination(old,p):old)} reopened={guideReopened} storageWarning={guideStorageWarning}/>;
+  if(guide.status==='in_progress')return <>{identity&&<div className="auth-guide-exit"><span>{identity.email}</span><button className="secondary-button" onClick={()=>void onLogout()}>Cerrar sesión</button></div>}<Onboarding state={guide} onNext={guideNext} onBack={()=>setGuide(old=>old?backGuide(old):old)} onSkip={guideSkip} onToggle={p=>setGuide(old=>old?toggleGuideDestination(old,p):old)} reopened={guideReopened} storageWarning={guideStorageWarning}/></>;
 
   return <div className="shell">
     <aside className="sidebar">
@@ -273,7 +279,7 @@ export default function SocialPublish() {
         <span className="brand-mark"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M8 20 14.8 7.5l4.2 8.2 5.5-3.7L21 25l-5.2-5.4-3.6 4.9z" fill="white"/><circle cx="24.4" cy="7.5" r="2.4" fill="#C4B5FD"/></svg></span>
         <span>Social<span className="brand-rest">Publish.</span><small>STUDIO</small></span>
       </a>
-      <div className="workspace"><span className="workspace-avatar">D</span><div><strong>Mi estudio</strong><small>Espacio demo</small></div><Icon name="chevron" className="workspace-chevron"/></div>
+      <div className="workspace"><span className="workspace-avatar">D</span><div><strong>Mi estudio</strong><small>{identity?'Espacio privado demo':'Espacio demo'}</small></div><Icon name="chevron" className="workspace-chevron"/></div>
       <p className="nav-label">WORKSPACE</p>
       <nav aria-label="Navegación principal" className="nav">
         {navs.map(n=><button key={n.key} onClick={()=>navigate(n.key)} className={`nav-button ${section===n.key?'active':''}`} aria-label={n.label} aria-current={section===n.key?'page':undefined}><Icon name={n.icon}/><span>{n.label}</span>{section===n.key&&<span className="nav-active-dot"/>}</button>)}
@@ -286,11 +292,11 @@ export default function SocialPublish() {
       </div>
       <div className="sidebar-foot">
         <div className="sandbox-card"><span className="sandbox-icon"><Icon name="shield"/></span><strong>Entorno seguro</strong><p>Estás en modo demo. Ninguna red social recibe tus archivos.</p><span className="sandbox-footer"><span/> Sin conexión externa</span></div>
-        <div className="profile"><span className="profile-avatar">J</span><div><strong>Mi perfil</strong><small>Vista de demostración</small></div></div>
+        <div className="profile"><span className="profile-avatar">J</span><div><strong>{identity?identity.email:'Mi perfil'}</strong><small>Vista de demostración</small></div></div>
       </div>
     </aside>
     <main className="main">
-      <header className="topbar"><div className="mobile-brand"><span className="brand-mark">S</span><strong>SocialPublish.</strong></div><div className="crumb"><span>Workspace</span><Icon name="chevron"/><strong>{title}</strong></div><div className="topbar-right"><span className="demo-tag"><span/> MODO DEMO</span><span className="top-date"><Icon name="shield"/> Privado y local</span></div></header>
+      <header className="topbar"><div className="mobile-brand"><span className="brand-mark">S</span><strong>SocialPublish.</strong></div><div className="crumb"><span>Workspace</span><Icon name="chevron"/><strong>{title}</strong></div><div className="topbar-right"><span className="demo-tag"><span/> MODO DEMO</span><span className="top-date"><Icon name="shield"/> Privado y local</span>{identity&&<button className="secondary-button auth-logout" disabled={submitting||!!pendingDemo} onClick={()=>void onLogout()}>Cerrar sesión</button>}</div></header>
       <div className="content">
         <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/>{section==='compose'?'CREACIÓN MULTIPLATAFORMA':section==='history'?'CENTRO DE ACTIVIDAD':section==='metrics'?'ANALÍTICA MULTIPLATAFORMA':'CONFIGURACIÓN'}</div><h1>{title}<span>.</span></h1><p>{section==='compose'?'Un solo video. Tres redes. Todo bajo tu control.':section==='history'?'Revisa el resultado de cada destino y resuelve problemas sin duplicar publicaciones.':section==='metrics'?'Compara el rendimiento de un video en cada red, con datos y permisos independientes.':'Explora cómo se vincularán las redes a tu espacio de trabajo.'}</p></div>{section!=='compose'?<button className="primary-button top-action" onClick={()=>navigate('compose')}><Icon name="plus"/> Crear publicación</button>:<button className="primary-button top-action compose-top-action" aria-label="Abrir revisión" onClick={openReview} disabled={loadingMedia||submitting||!!pendingDemo||connection==='checking'||connection==='unavailable'}><Icon name="eye"/> Revisar publicación <Icon name="arrow"/></button>}</div>
         {historyWarning&&<div className="error-box" role="alert"><Icon name="alert"/>{historyWarning}<button className="icon-button" onClick={clearHistoryWarning} aria-label="Cerrar aviso de historial"><Icon name="close"/></button></div>}
@@ -344,7 +350,7 @@ export default function SocialPublish() {
             </div>
           </fieldset>
         </>}
-        {section==='history'&&(connection==='connected'||connection==='unavailable')&&<ServerHistory onCompose={()=>navigate('compose')}/>}
+        {section==='history'&&(connection==='connected'||connection==='unavailable')&&<ServerHistory onCompose={()=>navigate('compose')} workspaceId={identity?.workspaceId} onSessionChanged={onSessionChanged}/>}
         {section==='history'&&connection==='local'&&<>
           <div className="stat-grid"><Stat icon="history" value={history.length} label="Publicaciones demo" tone="purple"/><Stat icon="check" value={completed} label="Destinos listos" tone="green"/><Stat icon="clock" value={pending} label="Procesando" tone="blue"/><Stat icon="alert" value={attention} label="Requieren atención" tone="orange"/></div>
           <section className="card history-card"><div className="card-title"><div><span className="section-number">ACTIVIDAD</span><h2>Publicaciones recientes</h2><p>Solo historial local de simulaciones.</p></div>{history.length>0&&<button className="text-button danger-text" onClick={()=>setClearWarning(true)}>Limpiar historial</button>}</div>

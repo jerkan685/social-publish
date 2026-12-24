@@ -1,0 +1,9 @@
+# Authentication for the LOCAL connected demo; combine base + persistence + connected + auth.
+# HTTP loopback only: not a public deployment.
+services:
+  web:
+    environment:
+      SOCIAL_AUTH_MODE: local
+  api:
+    environment:
+      SOCIAL_AUTH_MODE: local

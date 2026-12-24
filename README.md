@@ -85,3 +85,7 @@ Próxima fase: persistencia transaccional de producción, cuentas y OAuth, unir 
 ### Demo conectada (opcional y solo local)
 
 El frontend puede usar el historial persistente de la API mediante un gateway privado. Ver [guía de demo conectada](docs/CONNECTED-DEMO.md). No es un despliegue público ni una integración real con redes.
+
+### Cuentas y sesiones locales (opcional)
+
+Ver [autenticación de demo](docs/AUTH-DEMO.md): registro, login, historial por workspace y cierre de sesión. No es un servicio expuesto ni OAuth real.

@@ -9,7 +9,7 @@ const WRITE_WARNING='No pudimos guardar el historial local. Los nuevos resultado
 const INVALID_WARNING='Se descartaron registros locales dañados. No se consideran publicaciones completadas.';
 
 /** This is client-only demo history, not the future durable worker store. */
-export function useLocalHistory(){
+export function useLocalHistory(enabled=true){
  const [history,setHistory]=useState<Batch[]>([]);
  const [warning,setWarning]=useState('');
  const [ready,setReady]=useState(false);
@@ -35,6 +35,7 @@ export function useLocalHistory(){
  }
  useEffect(()=>{
   mounted.current=true;
+  if(!enabled){setReady(true);return()=>{mounted.current=false;};}
   // Read-only mount: failure to read must never replace unknown stored content.
   publish(readStored());setReady(true);
   const sync=(e:StorageEvent)=>{if(!memoryOnly.current&&(e.key===DEMO_HISTORY_KEY||e.key===null))publish(readStored());};
@@ -42,6 +43,7 @@ export function useLocalHistory(){
   return ()=>{mounted.current=false;window.removeEventListener('storage',sync);};
  },[]);
  async function mutate(transform:(previous:Batch[])=>Batch[]):Promise<boolean>{
+  if(!enabled)return false;
   let started=false;
   function apply():boolean{
    started=true;

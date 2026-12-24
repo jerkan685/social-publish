@@ -13,6 +13,7 @@ on:
       - 'scripts/docker-smoke.mjs'
       - 'scripts/docker-postgres-smoke.mjs'
       - 'scripts/docker-connected-smoke.mjs'
+      - 'scripts/docker-auth-smoke.mjs'
       - '.github/workflows/docker.yml'
   push:
     branches: [main]
@@ -26,6 +27,7 @@ on:
       - 'scripts/docker-smoke.mjs'
       - 'scripts/docker-postgres-smoke.mjs'
       - 'scripts/docker-connected-smoke.mjs'
+      - 'scripts/docker-auth-smoke.mjs'
       - '.github/workflows/docker.yml'
   workflow_dispatch:
 permissions:
@@ -83,11 +85,19 @@ jobs:
           docker compose -f compose.yaml -f compose.persistence.yaml -f compose.connected.yaml up --build -d --wait --wait-timeout 180
       - name: Connected frontend/API/PostgreSQL restart smoke
         run: node scripts/docker-connected-smoke.mjs
+      - name: Stop connected stack (retain test DB)
+        run: docker compose -f compose.yaml -f compose.persistence.yaml -f compose.connected.yaml down
+      - name: Start authenticated local stack
+        run: |
+          docker compose -f compose.yaml -f compose.persistence.yaml -f compose.connected.yaml -f compose.auth.yaml config --quiet
+          docker compose -f compose.yaml -f compose.persistence.yaml -f compose.connected.yaml -f compose.auth.yaml up --build -d --wait --wait-timeout 180
+      - name: Authenticated Docker restart smoke
+        run: node scripts/docker-auth-smoke.mjs
       - name: Show logs on failure
         if: failure()
-        run: docker compose -f compose.yaml -f compose.persistence.yaml -f compose.connected.yaml logs --no-color --tail=100 || docker compose -f compose.yaml logs --no-color --tail=100
+        run: docker compose -f compose.yaml -f compose.persistence.yaml -f compose.connected.yaml -f compose.auth.yaml logs --no-color --tail=100 || docker compose -f compose.yaml logs --no-color --tail=100
       - name: Remove test containers
         if: always()
         run: |
-          docker compose -f compose.yaml -f compose.persistence.yaml -f compose.connected.yaml down -v --remove-orphans || docker compose -f compose.yaml -f compose.dev.yaml down --remove-orphans
+          docker compose -f compose.yaml -f compose.persistence.yaml -f compose.connected.yaml -f compose.auth.yaml down -v --remove-orphans || docker compose -f compose.yaml -f compose.dev.yaml down --remove-orphans
           rm -f .local-secrets/demo-db-password .local-secrets/demo-api-key

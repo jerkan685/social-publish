@@ -1,10 +1,11 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
+import {viewHeaders} from '../lib/auth-contract';
 import {decodeHistory,type DemoHistoryItem} from '../lib/connected-contract';
 import {PLATFORM_INFO} from '../lib/demo';
 import {Icon} from './icons';
 
-export function ServerHistory({onCompose}:{onCompose:()=>void}){
+export function ServerHistory({onCompose,workspaceId,onSessionChanged}:{onCompose:()=>void;workspaceId?:string;onSessionChanged?:()=>void}){
  const [items,setItems]=useState<DemoHistoryItem[]>([]),[cursor,setCursor]=useState<string|null>(null);
  const [error,setError]=useState(false),[loading,setLoading]=useState(true),[expanded,setExpanded]=useState<string|null>(null);
  const generation=useRef(0),controller=useRef<AbortController|null>(null);
@@ -13,7 +14,8 @@ export function ServerHistory({onCompose}:{onCompose:()=>void}){
   setLoading(true);setError(false);
   try{
    const params=new URLSearchParams({limit:'20'});if(next)params.set('cursor',next);
-   const response=await fetch('/api/demo/publications?'+params,{cache:'no-store',signal:active.signal});
+   const response=await fetch('/api/demo/publications?'+params,{cache:'no-store',signal:active.signal,headers:viewHeaders(workspaceId)});
+   if(workspaceId&&(response.status===401||response.status===409)){setItems([]);onSessionChanged?.();return;}
    if(!response.ok)throw new Error('History unavailable');
    const page=decodeHistory(await response.json());
    if(version!==generation.current)return;
