@@ -1,0 +1,8 @@
+{
+  "name": "social-publish",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": { "test": "node --test packages/domain/test/*.test.ts", "demo": "node packages/domain/src/demo.ts" }
+}
