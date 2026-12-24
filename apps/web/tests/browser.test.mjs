@@ -137,3 +137,75 @@ test('mobile 390px: no horizontal scrolling, navigation, destination selection a
     assert.deepEqual(errors,[]);
   } finally {await context.close();}
 });
+test('post-merge QA: broken historical TikTok result must not claim public success',async()=>{
+  const {page,context,errors}=await newPage(1280,900);
+  try {
+    await page.evaluate(()=>{
+      localStorage.setItem('socialpublish.demo.history.v1',JSON.stringify([{id:'bad-batch',title:'estado-corrupto.mp4',when:'2026-12-24T14:00:00Z',scenario:'success',targets:[{platform:'tiktok',caption:'dato de prueba',mode:'draft',status:'published',attempts:1}]}]));
+    });
+    await page.reload();await page.getByRole('button',{name:'Historial',exact:true}).click();
+    await page.getByRole('heading',{name:'Historial de publicaciones.'}).waitFor();
+    assert.equal(await page.getByText('estado-corrupto.mp4',{exact:true}).count(),0);
+    await page.getByRole('heading',{name:'Tu historial empieza aquí'}).waitFor();
+    await page.getByRole('alert').getByText(/Se descartaron registros locales dañados/).waitFor();
+    assert.deepEqual(errors,[]);
+  } finally{await context.close();}
+});
+test('post-merge QA: replace and remove video without stale previews or approval',async()=>{
+  const {page,context,errors}=await newPage(1280,900);
+  try {
+    await page.getByLabel('Seleccionar archivo de video').setInputFiles({name:'falso.mp4',mimeType:'video/mp4',buffer:Buffer.from('not a video')});
+    // Replacing a selection before the asynchronous metadata callback completes
+    // must not invalidate the newer valid selection.
+    await selectVideo(page);
+    await page.getByRole('button',{name:'Quitar video'}).click();
+    assert.equal(await page.locator('video').count(),0);
+    await page.getByRole('button',{name:'Revisar publicación',exact:true}).click();
+    await page.getByText('Selecciona un video válido.',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('dialog').count(),0);
+    await selectVideo(page);
+    await confirm(page);
+    await page.getByText('Borrador listo (demo)',{exact:true}).waitFor();
+    assert.deepEqual(errors,[]);
+  } finally {await context.close();}
+});
+test('post-merge QA: cancel confirmation and deselect all destinations at 320px',async()=>{
+  const {page,context,errors}=await newPage(320,720);
+  try {
+    await noOverflow(page);
+    await selectVideo(page);
+    await page.getByRole('button',{name:'Revisar publicación',exact:true}).click();
+    const dialog=page.getByRole('dialog');
+    await dialog.waitFor();
+    await dialog.getByRole('checkbox',{name:/He revisado/}).check();
+    await page.keyboard.press('Escape');
+    assert.equal(await page.getByRole('dialog').count(),0);
+    await page.getByRole('button',{name:'Revisar publicación',exact:true}).click();
+    await dialog.waitFor();
+    assert.equal(await dialog.getByRole('button',{name:'Simular publicación'}).isEnabled(),false);
+    await dialog.getByRole('button',{name:'Volver'}).click();
+    for(const platform of ['Instagram','Facebook','TikTok']){
+      const checkbox=page.getByRole('checkbox',{name:'Seleccionar '+platform});
+      await page.locator('.destination').filter({has:checkbox}).click();assert.equal(await checkbox.isChecked(),false);
+    }
+    await page.getByRole('button',{name:'Revisar publicación',exact:true}).click();
+    await page.getByText('Selecciona al menos una red.',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('dialog').count(),0);
+    await noOverflow(page);
+    await page.getByRole('button',{name:'Historial',exact:true}).click();
+    await page.getByRole('heading',{name:'Tu historial empieza aquí'}).waitFor();
+    assert.deepEqual(errors,[]);
+  } finally{await context.close();}
+});
+test('post-merge QA: restored pending outcome cannot be re-sent after reload',async()=>{
+  const {page,context,errors}=await newPage(390,844);
+  try{
+    await page.evaluate(()=>localStorage.setItem('socialpublish.demo.history.v1',JSON.stringify([{id:'pending-batch',title:'pendiente.mp4',when:'2026-12-24T14:00:00Z',scenario:'success',targets:[{platform:'instagram',caption:'',mode:'reel',status:'processing',attempts:1}]}])));
+    await page.reload();await page.getByRole('button',{name:'Historial',exact:true}).click();
+    await page.getByText('pendiente.mp4',{exact:true}).click();
+    await page.getByText('Resultado incierto (demo)',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:/Reintentar/}).count(),0);
+    assert.equal(await page.getByText('Publicado (demo)',{exact:true}).count(),0);
+    assert.deepEqual(errors,[]);
+  }finally{await context.close();}
+});

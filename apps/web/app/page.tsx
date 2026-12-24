@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { Icon, type IconName } from './icons';
-import { PLATFORMS, PLATFORM_INFO, DEMO_HISTORY_KEY, emptyCaptions, validateFile, validateMedia, validateComposer, makeBatch, settleTarget, retryTarget, getBatchState, parseHistory, formatDuration, type Platform, type Media, type Batch, type Scenario, type Target } from '../lib/demo';
+import { PLATFORMS, PLATFORM_INFO, DEMO_HISTORY_KEY, emptyCaptions, validateFile, validateMedia, validateComposer, makeBatch, settleTarget, retryTarget, getBatchState, restoreHistory, formatDuration, type Platform, type Media, type Batch, type Scenario, type Target } from '../lib/demo';
 
 type Section = 'compose'|'history'|'accounts';
 
@@ -23,6 +23,7 @@ const brand = (platform:Platform) => <span className={`platform-icon ${platform}
 export default function SocialPublish() {
   const [section,setSection] = useState<Section>('compose');
   const [history,setHistory] = useState<Batch[]>([]);
+  const [historyWarning,setHistoryWarning] = useState('');
   const [hydrated,setHydrated] = useState(false);
   const [file,setFile] = useState<File|null>(null);
   const [videoUrl,setVideoUrl] = useState('');
@@ -51,7 +52,11 @@ export default function SocialPublish() {
   const previousFocus=useRef<HTMLElement|null>(null);
 
   useEffect(()=> {
-    try { setHistory(parseHistory(localStorage.getItem(DEMO_HISTORY_KEY))); } catch {}
+    try {
+      const restored=restoreHistory(localStorage.getItem(DEMO_HISTORY_KEY));
+      setHistory(restored.batches);
+      if(restored.rejected) setHistoryWarning('Se descartaron registros locales dañados. No se consideran publicaciones completadas.');
+    } catch {setHistoryWarning('No pudimos leer el historial local de este navegador.');}
     setHydrated(true);
     return ()=> { if(currentUrl.current)URL.revokeObjectURL(currentUrl.current); timers.current.forEach(clearTimeout); };
   },[]);
@@ -185,6 +190,7 @@ export default function SocialPublish() {
       <header className="topbar"><div className="mobile-brand"><span className="brand-mark">S</span><strong>SocialPublish.</strong></div><div className="crumb"><span>Workspace</span><Icon name="chevron"/><strong>{title}</strong></div><div className="topbar-right"><span className="demo-tag"><span/> MODO DEMO</span><span className="top-date"><Icon name="shield"/> Privado y local</span></div></header>
       <div className="content">
         <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/>{section==='compose'?'CREACIÓN MULTIPLATAFORMA':section==='history'?'CENTRO DE ACTIVIDAD':'CONFIGURACIÓN'}</div><h1>{title}<span>.</span></h1><p>{section==='compose'?'Un solo video. Tres redes. Todo bajo tu control.':section==='history'?'Revisa el resultado de cada destino y resuelve problemas sin duplicar publicaciones.':'Explora cómo se vincularán las redes a tu espacio de trabajo.'}</p></div>{section!=='compose'?<button className="primary-button top-action" onClick={()=>navigate('compose')}><Icon name="plus"/> Crear publicación</button>:<button className="primary-button top-action compose-top-action" aria-label="Abrir revisión" onClick={openReview} disabled={loadingMedia}><Icon name="eye"/> Revisar publicación <Icon name="arrow"/></button>}</div>
+        {historyWarning&&<div className="error-box" role="alert"><Icon name="alert"/>{historyWarning}<button className="icon-button" onClick={()=>setHistoryWarning('')} aria-label="Cerrar aviso de historial"><Icon name="close"/></button></div>}
         {notice&&<div className="notice" role="status"><Icon name="check"/>{notice}<button className="icon-button" onClick={()=>setNotice('')} aria-label="Cerrar aviso"><Icon name="close"/></button></div>}
         {section==='compose'&&<>
           <div className="progress-strip" aria-label="Pasos de la publicación">
