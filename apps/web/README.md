@@ -1,6 +1,6 @@
 # SocialPublish Studio — frontend de demostración
 
-Frontend Next.js 16.5.3, React 19.3.1 y TypeScript estricto. Panel responsive en español, compositor, revisión explícita, historial local y vista de conexiones. El modo demo **no conecta cuentas, no sube archivos ni publica en redes**: los videos se leen y previsualizan mediante URLs de objeto locales; los resultados por plataforma son simulados. El historial guarda metadatos y textos de la simulación en el almacenamiento de este navegador (máximo 50 entradas); se puede eliminar desde la interfaz. No guardar contenido confidencial en esta demo.
+Frontend Next.js 16.5.3, React 19.3.1 y TypeScript estricto. Panel responsive en español, compositor, revisión explícita, historial local y vista de conexiones. El modo demo **no conecta cuentas, no sube archivos ni publica en redes**: los videos se leen y previsualizan mediante URLs de objeto locales; los resultados por plataforma son simulados. El historial guarda metadatos y textos de la simulación en el almacenamiento de este navegador (máximo 50 entradas); se puede eliminar desde la interfaz. No guardar contenido confidencial en esta demo. El historial sincroniza pestañas del mismo origen mediante eventos de almacenamiento y Web Locks cuando están disponibles; sin Web Locks es best effort. Un fallo de lectura/escritura muestra aviso y conserva los cambios sólo en memoria de la pestaña. Los resultados sin confirmar se presentan como inciertos sin reenviarlos.
 
 ## Ejecutar
 

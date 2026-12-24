@@ -57,6 +57,7 @@ Para E2E, si no se usa el Chromium administrado por Playwright, configurar `CHRO
 - [Flujo OAuth del panel](docs/OAUTH-UX-FLOW.md)
 - [Onboarding y criterios de cierre del MVP](docs/ONBOARDING-MVP-GATE.md)
 - [QA del onboarding](docs/QA-ONBOARDING.md)
+- [Auditoría ampliada de Playwright](docs/QA-PLAYWRIGHT-EXPANSION.md)
 - [Errores, reintentos y reconciliación](docs/ERROR-HANDLING.md)
 - [Procedimientos operativos](docs/OPERATIONS-RUNBOOK.md)
 - [Roadmap inicial](docs/ROADMAP.md)

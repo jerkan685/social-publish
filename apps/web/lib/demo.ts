@@ -106,7 +106,7 @@ function validScenario(value:unknown):value is Scenario {
 function record(value:unknown):value is Record<string,unknown> {
   return typeof value==='object'&&value!==null&&!Array.isArray(value);
 }
-function restoredTarget(value:unknown,scenario:Scenario):Target|null{
+function restoredTarget(value:unknown,scenario:Scenario,preserveProcessing:boolean):Target|null{
   if(!record(value) || !PLATFORMS.includes(value.platform as Platform))return null;
   const platform=value.platform as Platform;
   const canRetry=platform==='facebook'&&scenario==='partial';
@@ -118,9 +118,9 @@ function restoredTarget(value:unknown,scenario:Scenario):Target|null{
   if(status==='draft_ready'&&platform!=='tiktok')return null;
   if(status==='retryable'&&(!canRetry||value.attempts!==1))return null;
   if(status!=='processing'&&status!=='published'&&status!=='draft_ready'&&status!=='retryable'&&status!=='uncertain')return null;
-  return {platform,caption:value.caption,mode:platform==='tiktok'?'draft':'reel',status:status==='processing'?'uncertain':status,attempts:value.attempts as number};
+  return {platform,caption:value.caption,mode:platform==='tiktok'?'draft':'reel',status:status==='processing'&&!preserveProcessing?'uncertain':status,attempts:value.attempts as number};
 }
-export function restoreHistory(raw:string|null):{batches:Batch[];rejected:number}{
+export function restoreHistory(raw:string|null,options:{preserveProcessing?:boolean}={}):{batches:Batch[];rejected:number}{
   if(!raw)return {batches:[],rejected:0};
   // 50 simulated items with three bounded captions fit below this limit.
   if(raw.length>1_500_000)return {batches:[],rejected:1};
@@ -139,7 +139,7 @@ export function restoreHistory(raw:string|null):{batches:Batch[];rejected:number
          !value.targets.length||value.targets.length>3){rejected++;continue;}
       const targets:Target[]=[];
       for(const rawTarget of value.targets){
-        const target=restoredTarget(rawTarget,value.scenario);
+        const target=restoredTarget(rawTarget,value.scenario,options.preserveProcessing===true);
         if(target)targets.push(target);
       }
       // Never drop just one malformed target: that could falsify "all completed".
@@ -158,3 +158,10 @@ export function formatDuration(seconds: number): string {
   const whole = Math.floor(seconds);
   return `${Math.floor(whole/60).toString().padStart(2,'0')}:${(whole%60).toString().padStart(2,'0')}`;
 }
+
+/** Display an unowned or interrupted pending submission conservatively; do not rewrite
+ * another tab's actual raw pending state. Only locally scheduled simulations are active. */
+export function projectHistory(batches:Batch[],active:ReadonlySet<string>):Batch[]{
+ return batches.map(batch=>active.has(batch.id)?batch:{...batch,targets:batch.targets.map(t=>t.status==='processing'?{...t,status:'uncertain'}:t)});
+}
+

@@ -35,8 +35,8 @@ function HeroArt({step}:{step:number}) {
   </div>;
 }
 
-type Props={state:GuideState;onNext:()=>void;onBack:()=>void;onSkip:()=>void;onToggle:(p:Platform)=>void;reopened:boolean};
-export function Onboarding({state,onNext,onBack,onSkip,onToggle,reopened}:Props) {
+type Props={state:GuideState;onNext:()=>void;onBack:()=>void;onSkip:()=>void;onToggle:(p:Platform)=>void;reopened:boolean;storageWarning?:string};
+export function Onboarding({state,onNext,onBack,onSkip,onToggle,reopened,storageWarning}:Props) {
   const titleRef=useRef<HTMLHeadingElement>(null);
   const {step,destinations}=state;
   useEffect(()=>{titleRef.current?.focus({preventScroll:true});window.scrollTo(0,0);},[step]);
@@ -55,6 +55,7 @@ export function Onboarding({state,onNext,onBack,onSkip,onToggle,reopened}:Props)
           {steps.map((s,i)=><div key={s.title} className={`guide-step ${i===step?'current':i<step?'done':''}`} aria-current={i===step?'step':undefined}><span>{i<step?<Icon name="check"/>:i+1}</span><div><strong>{s.short}</strong><small>{s.title}</small></div></div>)}
         </nav>
         <div className="guide-meter" aria-hidden="true"><i style={{width:`${(step+1)*25}%`}}/></div>
+        {storageWarning&&<div className="guide-info" role="alert"><Icon name="alert"/><p>{storageWarning}</p></div>}
         <div className="guide-body">
           <div className="guide-eyebrow"><Icon name={steps[step].icon}/> PASO {step+1} DE 4 · {steps[step].title.toUpperCase()}</div>
           <h1 ref={titleRef} tabIndex={-1} id="guide-title">{title.split('\n').map((line,i)=><span key={line} className={i?'guide-title-accent':''}>{line}</span>)}</h1>
