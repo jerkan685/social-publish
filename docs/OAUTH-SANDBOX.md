@@ -47,3 +47,7 @@ Antes de una prueba real: configuración y aprobación de cada app, dominio/redi
 ## QA
 
 `npm run test:oauth:postgres` y `npm run test:oauth:browser` contra base desechable `socialpublish_oauth_test`. Pruebas de estado, dos workspaces, distintas plataformas, expiración, replay, concurrencia, scopes parciales, cifrado/AAD, reinicio y desconexión. Capturas de Playwright opcionales con `SOCIAL_OAUTH_SCREENSHOTS`. Docker QA comprueba el stack completo y el secreto montado solo en API.
+
+## Siguiente capa: protocolo real
+
+El [adaptador TikTok](TIKTOK-OAUTH-CONNECTOR.md) implementa el protocolo de servidor y su vault aparte, sin conectar cuentas ni cambiar este sandbox.
