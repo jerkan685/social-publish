@@ -1,0 +1,25 @@
+import type {Platform} from './publication.ts';
+/** Planned official OAuth targets; no live integration is enabled by these values. */
+export const OAUTH_PLATFORMS=['instagram','facebook','tiktok'] as const;
+export const OAUTH_PROFILES:Record<Platform,{required:readonly string[];authorization:string;token:string;clientParam:'client_id'|'client_key';mode:'reel'|'draft'}>={
+ instagram:{required:['instagram_business_basic','instagram_business_content_publish'],authorization:'https://www.instagram.com/oauth/authorize',token:'https://api.instagram.com/oauth/access_token',clientParam:'client_id',mode:'reel'},
+ facebook:{required:['pages_show_list','pages_read_engagement','pages_manage_posts'],authorization:'https://www.facebook.com/v27.0/dialog/oauth',token:'https://graph.facebook.com/v27.0/oauth/access_token',clientParam:'client_id',mode:'reel'},
+ tiktok:{required:['user.info.basic','video.upload'],authorization:'https://www.tiktok.com/v2/auth/authorize/',token:'https://open.tiktokapis.com/v2/oauth/token/',clientParam:'client_key',mode:'draft'}
+};
+export function isOAuthPlatform(value:unknown):value is Platform{return typeof value==='string'&&(OAUTH_PLATFORMS as readonly string[]).includes(value);}
+export function hasRequiredScopes(platform:Platform,scopes:unknown):boolean{
+ const required=OAUTH_PROFILES[platform].required;
+ return Array.isArray(scopes)&&scopes.length===required.length&&new Set(scopes).size===scopes.length&&required.every(scope=>scopes.includes(scope));
+}
+/** Build, never fetch: exact redirect URI from registered deployment configuration.
+ * Live HTTPS callback, provider account discovery, and token exchange are separate work.
+ */
+export function authorizationUrl(platform:Platform,clientId:string,redirectUri:string,state:string):URL{
+ if(!isOAuthPlatform(platform)||!/^[A-Za-z0-9_-]{1,128}$/.test(clientId)||!/^[a-f0-9]{64}$/.test(state))throw new Error('Invalid OAuth configuration');
+ const redirect=new URL(redirectUri);
+ if(redirect.protocol!=='https:'||redirect.username||redirect.password||redirect.search||redirect.hash||redirect.pathname!=='/oauth/callback/'+platform||redirect.hostname==='localhost'||redirect.hostname.endsWith('.localhost')||redirect.hostname==='127.0.0.1')throw new Error('HTTPS registered callback required');
+ const profile=OAUTH_PROFILES[platform],url=new URL(profile.authorization);
+ url.search=new URLSearchParams({[profile.clientParam]:clientId,response_type:'code',redirect_uri:redirect.href,scope:profile.required.join(','),state}).toString();
+ if(platform==='instagram')url.searchParams.set('enable_fb_login','0');
+ return url;
+}

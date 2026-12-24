@@ -131,3 +131,35 @@ export async function publications(request:Request,id?:string){
   return await upstreamResponse(await fetchApi(config,'/v1/demo/publications',{method:'POST',headers:{...headers,'Content-Type':'application/json','Idempotency-Key':key},body}),'publication');
  }catch{return fail('GATEWAY_UNAVAILABLE',503);}
 }
+
+/** Opt-in sandbox: fixed internal operations only; never redirects to social providers. */
+export async function oauthRequest(request:Request,provider?:string,action?:string){
+ if(!trustedBrowser(request))return fail('FORBIDDEN_HOST',403);
+ try{
+  const mode=process.env.SOCIAL_OAUTH_MODE??'off';
+  if(mode==='off')return provider===undefined?json({mode:'off'}):fail('NOT_FOUND',404);
+  if(mode!=='sandbox'||!authEnabled())return fail('OAUTH_UNAVAILABLE',503);
+  const config=gatewayConfig(process.env),headers=sessionHeaders(request);if(!config)return fail('OAUTH_UNAVAILABLE',503);if(!headers['X-Social-Session'])return fail('AUTH_REQUIRED',401);
+  const {validPlatform,decodeConnections,decodeFlow,decodeOutcome}=await import('./oauth-contract.ts');
+  let path:string,init:RequestInit={headers};
+  if(provider===undefined&&action===undefined&&request.method==='GET'){
+   if(new URL(request.url).search)return fail('OAUTH_INVALID',400);
+   path='/v1/demo/oauth/connections';
+  }else{
+   if(request.method!=='POST'||!validPlatform(provider)||!['begin','finish','disconnect'].includes(action??'')||new URL(request.url).search)return fail('OAUTH_INVALID',400);
+   const type=request.headers.get('content-type')??'',encoding=request.headers.get('content-encoding');
+   if(!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(type)||(encoding&&encoding.toLowerCase()!=='identity'))return fail('UNSUPPORTED_MEDIA_TYPE',415);
+   let body:string;try{body=await boundedText(request.body,4096);}catch{return fail('PAYLOAD_TOO_LARGE',413);}
+   try{const parsed=JSON.parse(body);if(action!=='finish'&&(!parsed||typeof parsed!=='object'||Array.isArray(parsed)||Object.keys(parsed).length))return fail('OAUTH_INVALID',400);}catch{return fail('OAUTH_INVALID',400);}
+   path='/v1/demo/oauth/'+provider+'/'+action;init={method:'POST',headers:{...headers,'Content-Type':'application/json'},body};
+  }
+  const response=await fetchApi(config,path,init),raw=JSON.parse(await boundedText(response.body,MAX_RESPONSE));
+  if(!response.ok){const code=raw?.error?.code;
+   if((response.status===400&&code==='OAUTH_INVALID')||(response.status===401&&code==='AUTH_REQUIRED')||(response.status===409&&['OAUTH_STATE_INVALID','SESSION_CHANGED'].includes(code)))return fail(code,response.status);
+   return fail('OAUTH_UNAVAILABLE',503);
+  }
+  if(provider===undefined)return json({mode:'sandbox',simulation:true,connections:decodeConnections(raw)});
+  if(!validPlatform(provider))return fail('OAUTH_INVALID',400);
+  return json(action==='begin'?decodeFlow(raw,provider):decodeOutcome(raw,provider,action==='disconnect'?'disconnect':'finish'));
+ }catch{return fail('OAUTH_UNAVAILABLE',503);}
+}

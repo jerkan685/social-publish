@@ -22,6 +22,8 @@
     "test:postgres": "npm --prefix apps/api run test:postgres",
     "test:connected": "npm --prefix apps/web run test:connected",
     "test:auth:postgres": "npm --prefix apps/api run test:auth:postgres",
-    "test:auth:browser": "npm --prefix apps/web run test:auth:browser"
+    "test:auth:browser": "npm --prefix apps/web run test:auth:browser",
+    "test:oauth:postgres": "npm --prefix apps/api run test:oauth:postgres",
+    "test:oauth:browser": "npm --prefix apps/web run test:oauth:browser"
   }
 }

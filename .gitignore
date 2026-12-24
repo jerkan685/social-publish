@@ -21,3 +21,5 @@ test-results/
 demo-db-password
 
 demo-api-key
+
+demo-oauth-vault-key

@@ -56,3 +56,5 @@
 **/*.log
 
 **/demo-api-key
+
+**/demo-oauth-vault-key
