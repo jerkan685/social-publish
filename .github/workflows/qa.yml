@@ -49,6 +49,8 @@ jobs:
         run: npm exec -- playwright install --with-deps chromium
       - name: Browser QA (local simulation only)
         run: npm run test:browser
+      - name: Browser QA (connected local demo API)
+        run: npm run test:connected
 
   postgres-integration:
     runs-on: ubuntu-latest

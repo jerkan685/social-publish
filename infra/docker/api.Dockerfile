@@ -28,5 +28,5 @@ COPY --from=production-dependencies /app/apps/api/node_modules ./node_modules
 COPY --from=builder /app/apps/api/dist ./dist
 COPY db/migrations /app/db/migrations
 USER node
-# Intentionally no EXPOSE or port publication: the simulated API binds loopback only.
+# Intentionally no EXPOSE or port publication: the simulated API defaults to loopback; optional gateway mode requires a mounted key.
 CMD ["node", "dist/apps/api/src/main.js"]

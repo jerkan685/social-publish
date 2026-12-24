@@ -2,7 +2,7 @@
 
 ## Qué cambia ahora
 
-El API NestJS local admite una opción de almacenamiento **PostgreSQL 17.12 real**, además del modo memoria predeterminado. Persiste exclusivamente el resultado de cada lote ficticio y el hash del payload aprobado para replays idempotentes. No almacena nombres de cuenta reales, captions, bytes de video, tokens ni secretos de proveedor. No existen llamadas externas ni publicación real. El panel web aún opera su demo independiente; integrar front/API requiere sesión de aplicación y gateway autorizado. Esta entrega no sustituye la cola, leases, almacenamiento de medios, autorización/RLS ni modelo de producción.
+El API NestJS local admite una opción de almacenamiento **PostgreSQL 17.12 real**, además del modo memoria predeterminado. Persiste exclusivamente el resultado de cada lote ficticio y el hash del payload aprobado para replays idempotentes. No almacena nombres de cuenta reales, captions, bytes de video, tokens ni secretos de proveedor. No existen llamadas externas ni publicación real. El panel web opera independientemente por defecto; la [demo conectada opcional](CONNECTED-DEMO.md) utiliza este almacenamiento por un gateway local. El despliegue multiusuario requiere sesión y autorización. Esta entrega no sustituye la cola, leases, almacenamiento de medios, autorización/RLS ni modelo de producción.
 
 ## Arranque integrado local con Docker
 
@@ -52,4 +52,4 @@ Referencias: [PostgreSQL 17](https://www.postgresql.org/docs/17/), [bloqueos tra
 
 ## Próximo bloque
 
-App auth y workspace autorizado, unir front y API por un gateway mismo origen con sesión/CSRF y sin puerto público de backend; implementar persistencia transaccional productiva de snapshots y jobs; luego S3/FFmpeg y OAuth oficiales. Las métricas reales esperan cuentas y permisos confirmados.
+App auth y workspace autorizado, evolucionar el gateway local ya disponible a sesión/CSRF ligada al usuario sin puerto público de backend; implementar persistencia transaccional productiva de snapshots y jobs; luego S3/FFmpeg y OAuth oficiales. Las métricas reales esperan cuentas y permisos confirmados.

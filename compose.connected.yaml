@@ -1,0 +1,24 @@
+# LOCAL connected demo. Combine with compose.yaml and compose.persistence.yaml.
+# Never publish this unauthenticated, single-workspace UI to the Internet.
+services:
+  web:
+    networks: [default, demo_gateway]
+    environment:
+      SOCIAL_DEMO_GATEWAY_MODE: container
+      SOCIAL_DEMO_KEY_FILE: /run/secrets/demo_api_key
+    secrets: [demo_api_key]
+    depends_on:
+      api:
+        condition: service_healthy
+  api:
+    networks: [demo_data, demo_gateway]
+    environment:
+      SOCIAL_DEMO_GATEWAY_MODE: container
+      SOCIAL_DEMO_KEY_FILE: /run/secrets/demo_api_key
+    secrets: [demo_api_key]
+networks:
+  demo_gateway:
+    internal: true
+secrets:
+  demo_api_key:
+    file: ${SOCIAL_DEMO_KEY_FILE:-./.local-secrets/demo-api-key}

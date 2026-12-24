@@ -5,14 +5,14 @@
 | Componente | Implementado | Pendiente |
 | --- | --- | --- |
 | Dominio | Validación, estados por destino, idempotencia, snapshot, timeout, errores seguros y recuperación de resultados inciertos | Persistencia, leases y reconciliación remota |
-| Web | Next.js, compositor, selección/preview local, cuentas ficticias y flujo de confirmación/simulación | Autenticación, API real, storage y conectores |
+| Web | Next.js, compositor, selección/preview local, cuentas ficticias y flujo de confirmación/simulación, historial de backend opcional | Autenticación, API productiva, storage y conectores |
 | API | NestJS de simulación, health, crear y consultar lotes ficticios, validación, idempotencia, PostgreSQL opcional y errores normalizados | Auth, RLS, modelo PostgreSQL/worker productivo, subida, OAuth, adaptadores |
 | Métricas | Dashboard por publicación: estados de historial local y ejemplo ficticio opt-in, filtros y lecturas acumuladas | Lecturas de proveedor, permisos separados, snapshots persistentes y worker de analytics |
-| Seguridad | No credenciales ni llamadas sociales; API local, límites JSON, no CORS; consentimientos y códigos seguros | Pruebas sobre DB/auth real, firmas webhooks, cifrado de credentials, validación de archivos en worker |
+| Seguridad | No credenciales ni llamadas sociales; API local y gateway privado opcional, límites JSON, no CORS; consentimientos y códigos seguros | Pruebas sobre DB/auth real, firmas webhooks, cifrado de credentials, validación de archivos en worker |
 
 ## Límites importantes
 
-- La interfaz y la API ejecutan simulaciones separadas; no afirman estar integradas.
+- La interfaz y la API ejecutan simulaciones separadas en el modo predeterminado; la [demo conectada](CONNECTED-DEMO.md) integra ambas mediante gateway local, sin auth multiusuario.
 - El API predeterminado usa datos in-memory. El modo PostgreSQL de demo validó resultados/idempotencia tras reiniciar procesos y DB, sin efectos externos; no demuestra tolerancia a fallos de un worker distribuido ni persistencia productiva.
 - Un identificador SIMULATED- o estado mostrado en la demo no representa un post remoto.
 - No se ha creado una app de Meta/TikTok ni solicitado revisión; no se han vinculado cuentas.

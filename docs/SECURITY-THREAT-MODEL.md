@@ -34,3 +34,7 @@ Actores: usuario legítimo, usuario de otra organización, cliente malicioso, p�
 Cada control marcado Gate exige pruebas unitarias, integración con DB/servicios propios y E2E; pruebas reales de redes sólo con cuentas elegibles autorizadas. Un test local verde no certifica una garantía aún no implementada. No anunciar cumplimiento de seguridad productiva antes del [gate del MVP](ONBOARDING-MVP-GATE.md).
 
 Referencias de cabeceras: [Next.js headers](https://nextjs.org/docs/app/api-reference/config/next-config-js/headers). La CSP de la SPA estática actual limita framing/recursos, pero no define script-src con nonce: esa defensa completa se prueba al integrar autenticación/despliegue.
+
+## Gateway local conectado
+
+El modo opcional [demo conectada](CONNECTED-DEMO.md) conserva el aislamiento local, valida origen/autoridad antes de permitir la API desde Next, utiliza una clave privada montada y no sigue redirecciones ni acepta hosts arbitrarios. El backend no publica puertos; el frontend no accede a la red de PostgreSQL. El modo es monoworkspace y no es seguro para despliegue público sin autenticación y autorización.

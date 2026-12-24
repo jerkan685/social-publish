@@ -6,6 +6,7 @@ import {
 import { NestFactory } from '@nestjs/core';
 import { json } from 'express';
 import type { Request as ExpressRequest, Response } from 'express';
+import {matchesGatewayKey,isLoopback,type GatewayAuth} from './gateway-auth.ts';
 import { randomUUID } from 'node:crypto';
 import { DomainError, type DomainErrorCode } from '../../../packages/domain/src/errors.ts';
 import {
@@ -119,10 +120,10 @@ class DemoController {
 @Module({controllers:[DemoController]})
 class AppModule {}
 
-export async function createApplication(store:DemoPublicationStore=new MemoryPublicationStore()){
+export async function createApplication(store:DemoPublicationStore=new MemoryPublicationStore(),gateway?:GatewayAuth){
   const app=await NestFactory.create({module:AppModule,providers:[DemoService,{provide:STORE,useValue:store}]},{logger:false,bodyParser:false,abortOnError:false});
   app.getHttpAdapter().getInstance().disable('x-powered-by');
-  // This development-only API intentionally binds loopback, stores only simulation results,
+  // This development-only API defaults to loopback; keyed container mode remains private. It stores only simulation results,
   // uses no social credentials, and accepts no user-defined hosts/account IDs.
   app.use((req:ExpressRequest,res:Response,next:()=>void)=>{
     res.setHeader('X-Request-Id',randomUUID());
@@ -133,8 +134,12 @@ export async function createApplication(store:DemoPublicationStore=new MemoryPub
     res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()');
     res.setHeader('Content-Security-Policy',"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
     // Local-only prototype: verify authority, reject cross-site browser requests,
-    // including reads. A future authenticated deployment needs its own gateway.
-    if(!allowedLocalHost(req.headers.host)){sendError(res,403,'FORBIDDEN_HOST');return;}
+    // including reads. A production deployment still needs user authentication.
+    const local=allowedLocalHost(req.headers.host)&&isLoopback(req.socket.remoteAddress);
+    const internal=gateway?.mode==='container'&&req.headers.host==='api:3001';
+    if(!local&&!internal){sendError(res,403,'FORBIDDEN_HOST');return;}
+    const health=local&&req.method==='GET'&&req.originalUrl==='/v1/health';
+    if(gateway&&!health&&!matchesGatewayKey(req.headers['x-social-demo-key'],gateway.key)){sendError(res,403,'FORBIDDEN_HOST');return;}
     if(req.headers.origin!==undefined||req.headers['sec-fetch-site']==='cross-site'){sendError(res,400,'INVALID_REQUEST');return;}
     if(req.method==='POST') {
       const media=req.headers['content-type'],encoding=req.headers['content-encoding'];

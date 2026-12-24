@@ -81,3 +81,7 @@ Para E2E, si no se usa el Chromium administrado por Playwright, configurar `CHRO
 - [AGENTS.md / skills](AGENTS.md)
 
 Próxima fase: persistencia transaccional de producción, cuentas y OAuth, unir panel/API, y probar adaptadores reales con cuentas de prueba autorizadas. La aprobación de publicación externa se obtiene antes de cualquier prueba que produzca efectos reales.
+
+### Demo conectada (opcional y solo local)
+
+El frontend puede usar el historial persistente de la API mediante un gateway privado. Ver [guía de demo conectada](docs/CONNECTED-DEMO.md). No es un despliegue público ni una integración real con redes.

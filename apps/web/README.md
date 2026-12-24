@@ -43,3 +43,7 @@ CHROMIUM_PATH=/usr/bin/chromium SOCIAL_SCREENSHOTS=/tmp/socialpublish-shots npm 
 - Revisión explícita antes de crear un lote; los destinos conservan su texto y modo al confirmar.
 - Tres escenarios de prueba: éxito, rechazo recuperable de Facebook, resultado incierto de Instagram. Reintento solo del destino rechazado; cero reintentos de resultados confirmados o inciertos. Si la página se recarga con un resultado pendiente, se marca incierto. Esto demuestra comportamiento de interfaz, no semántica de entrega remota.
 - Todo el estado simulado usa funciones puras de `lib/demo.ts`. No utiliza todavía el API NestJS ni el dominio del repositorio como fuente de verdad; integración posterior contra contratos reales, estados remotos verificados, autenticación y persistencia en servidor. No usar este almacenamiento local para sesiones ni tokens.
+
+## Demo conectada opcional
+
+Ver [guía de demo conectada](../../docs/CONNECTED-DEMO.md). El historial del servidor no se mezcla con el historial local; la clave de servicio no llega al navegador. Ejecutar `npm run test:connected` después del build de ambas aplicaciones para verificar el flujo Next/Nest con Playwright. No implica autorización de usuarios ni publicación en redes.
