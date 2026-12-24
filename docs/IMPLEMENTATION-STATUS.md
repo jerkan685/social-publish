@@ -25,3 +25,5 @@ Consultar README y comandos de cada aplicación. Resultados de QA anteriores a e
 El [sandbox OAuth](OAUTH-SANDBOX.md) implementa consentimiento por proveedor, scopes requeridos, expiración/replay seguro, credencial de prueba cifrada y desconexión aislada. Real OAuth, cuentas elegibles, App Review y publicación externa siguen pendientes.
 
 [Medios privados](PRIVATE-MEDIA.md) incorpora transferencia real local, validación FFprobe en servicio Docker sin red, almacenamiento efímero y borrado por workspace. S3 y cola/worker de publicación productivos siguen pendientes.
+
+[Cola local durable de simulación](QUEUE-DEMO.md): worker separado, lotes/jobs/eventos PostgreSQL, leases cercados, reintentos acotados y resultado incierto protegido. No hay worker de publicación externa ni conectores productivos aún.

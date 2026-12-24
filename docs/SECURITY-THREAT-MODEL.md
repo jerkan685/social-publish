@@ -44,3 +44,5 @@ El modo [auth demo](AUTH-DEMO.md) agrega sesiones opacas revocables, scrypt, lí
 La [demo OAuth](OAUTH-SANDBOX.md) valida estado ligado a sesión, proveedor y workspace, consumo atómico, cifrado autenticado de credenciales sintéticas y ausencia de tokens en JSON. Los secretos del sandbox no reemplazan gestión de tokens de producción.
 
 [Medios privados](PRIVATE-MEDIA.md) aporta límite de bytes, hash comprobado, FFprobe sin red en Docker y permisos del volumen. La metadata no equivale a escaneo antimalware/decodificación integral; el worker y almacenamiento de producción necesitan mayor separación y verificación.
+
+La [cola de prueba](QUEUE-DEMO.md) protege replays por workspace, lease vencido bloquea reenvío, los eventos no registran secretos, y el worker verifica el objeto privado y consentimiento antes de simular. Un resultado real requiere reconciliación externa y autorización productiva.

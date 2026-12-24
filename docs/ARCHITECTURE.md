@@ -146,3 +146,7 @@ El [sandbox OAuth](OAUTH-SANDBOX.md) utiliza una migración transaccional y esta
 ## Medios de demo local
 
 Ver [medios privados](PRIVATE-MEDIA.md): Next transmite bytes por streaming a un adaptador local de almacenamiento; FFprobe se ejecuta en un servicio aparte sin red. El modo solo-local valida el archivo antes de crear nuevos resultados simulados. S3 y procesamiento productivo duradero se mantienen como arquitectura objetivo.
+
+## Cola durable de simulación
+
+La [cola local](QUEUE-DEMO.md) implementa lotes/jobs PostgreSQL, claim con SKIP LOCKED, lease y cercado de resultado, backoff acotado, eventos sanitizados y worker sin salida externa. Conserva la huella de aprobación, no snapshots productivos completos; el worker oficial y la conciliación remota siguen pendientes.
