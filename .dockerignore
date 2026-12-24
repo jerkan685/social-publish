@@ -54,3 +54,5 @@
 **/*.mov
 **/*.sqlite*
 **/*.log
+
+**/demo-api-key

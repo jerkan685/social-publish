@@ -134,3 +134,7 @@ Validar DTOs, error codes estables, límites explícitos, request IDs y errores 
 ## 8. Decisiones diferidas
 
 IA opcional para adaptar copy/hashtags, nunca publicar sin revisión. Cobro por workspace/cuotas, analytics real y calendario después de demostrar el flujo de publicación; panel de métricas de prototipo aprobado, con [contratos de analytics](ANALYTICS.md) y sin llamadas externas. No generar versiones musicales o videos automáticamente en la primera fase. No fijar SLA simultáneo: las tres redes reciben tareas en paralelo pero tienen procesamiento y moderación distintos.
+
+## 9. Incremento implementado: demo conectada local
+
+La [demo conectada](CONNECTED-DEMO.md) utiliza Next como gateway de mismo origen y clave privada con Nest, historial paginado y PostgreSQL opcional. No transfiere bytes del video ni habilita múltiples usuarios. Se mantiene el modo navegador por defecto; la topología privada local no es una autorización para publicar el servicio.

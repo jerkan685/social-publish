@@ -1,0 +1,21 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
+import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';
+import {trustedBrowser,gatewayConfig} from '../lib/demo-gateway.ts';
+import {decodePublication,decodeHistory,makePending} from '../lib/connected-contract.ts';
+const origin='http://127.0.0.1:3000',host='127.0.0.1:3000';
+const request=(method='GET',headers:Record<string,string>={})=>new Request(origin+'/api/demo/publications',{method,headers:{host,...headers}});
+test('gateway allows actual loopback same-origin access',()=>{assert(trustedBrowser(request()));assert(trustedBrowser(request('POST',{origin,'sec-fetch-site':'same-origin'})));assert(trustedBrowser(request('GET',{'x-forwarded-host':host})));});
+test('gateway rejects DNS rebinding, duplicate authority and forwarded-host disagreement',()=>{for(const h of ['evil.example','127.0.0.1.evil.example','127.0.0.1:65536','127.0.0.1, localhost','localhost:0'])assert(!trustedBrowser(request('GET',{host:h})));assert(!trustedBrowser(request('GET',{'x-forwarded-host':'evil.example'})));});
+test('gateway rejects mismatched port, same-site and cross-site writes and reads',()=>{for(const h of [{origin:'http://localhost:3000'},{origin:'http://127.0.0.1:3001'},{origin:'null'},{'sec-fetch-site':'cross-site'},{'sec-fetch-site':'same-site'}])assert(!trustedBrowser(request('GET',h as Record<string,string>)));assert(!trustedBrowser(request('POST')));});
+test('upstream fixed allowlist, required key and no arbitrary URL override',()=>{const temp=mkdtempSync(join(tmpdir(),'sp-gateway-'));try{
+ const file=join(temp,'key'),key=randomBytes(32).toString('hex');writeFileSync(file,key);
+ assert.equal(gatewayConfig({}),null);assert.throws(()=>gatewayConfig({SOCIAL_DEMO_GATEWAY_MODE:'local'}));assert.throws(()=>gatewayConfig({SOCIAL_DEMO_GATEWAY_MODE:'http://elsewhere'}));
+ assert.deepEqual(gatewayConfig({SOCIAL_DEMO_GATEWAY_MODE:'container',SOCIAL_DEMO_KEY_FILE:file,SOCIAL_UPSTREAM:'http://evil.example'}),{base:'http://api:3001',key});
+ assert.equal(gatewayConfig({SOCIAL_DEMO_GATEWAY_MODE:'local',SOCIAL_DEMO_KEY_FILE:file})?.base,'http://127.0.0.1:3001');
+ }finally{rmSync(temp,{recursive:true,force:true});}});
+const id='12345678-1234-1234-1234-123456789abc',deliveryId='87654321-4321-4321-4321-cba987654321';
+const fixture=()=>({simulation:true,id,status:'completed_with_drafts',deliveries:[{id:deliveryId,platform:'tiktok',mode:'draft',status:'draft_ready',attempts:1,simulatedRemoteId:'SIMULATED-'+deliveryId,errorCode:null}]});
+test('decoder strips extra fields and rejects real/unsupported/duplicate results',()=>{const raw={...fixture(),secret:'untrusted'};assert.deepEqual(decodePublication(raw),fixture());for(const v of [{...fixture(),simulation:false},{...fixture(),status:'published_all'},{...fixture(),deliveries:[...fixture().deliveries,...fixture().deliveries]},{...fixture(),deliveries:[{...fixture().deliveries[0],status:'published'}]}])assert.throws(()=>decodePublication(v));});
+test('history decoder rejects malformed cursor, duplicate IDs and invalid dates',()=>{const item={createdAt:'2026-12-24T00:00:00.000Z',publication:fixture()};assert.deepEqual(decodeHistory({items:[item],nextCursor:null}),{items:[item],nextCursor:null});for(const raw of [{items:[],nextCursor:'abc'},{items:[item,item],nextCursor:null},{items:[{...item,createdAt:'bad'}],nextCursor:null},{items:[item],nextCursor:'https://evil.example'}])assert.throws(()=>decodeHistory(raw));});
+test('pending request fingerprints exact file bytes and freezes platform captions',async()=>{const targets=[{platform:'instagram' as const,caption:'test'}];const p=await makePending(new File(['abc'],'name.mp4'),targets,'2026-12-24T00:00:00.000Z');targets[0].caption='changed';assert.equal(p.body.assetSha256,'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');assert.equal(p.body.targets[0].caption,'test');assert(!JSON.stringify(p).includes('name.mp4'));await assert.rejects(()=>makePending(new File([],'empty.mp4'),targets,p.body.consentedAt));});

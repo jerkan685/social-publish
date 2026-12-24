@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { Icon, type IconName } from './icons';
 import { Onboarding } from './onboarding';
+import {ServerHistory} from './server-history';
+import {decodePublication,makePending,type PendingDemo} from '../lib/connected-contract';
 import { MetricsDashboard } from './metrics-dashboard';
 import { ONBOARDING_KEY, newGuide, restoreGuide, advanceGuide, backGuide, skipGuide, reopenGuide, toggleGuideDestination, type GuideState } from '../lib/onboarding';
 import { useLocalHistory } from '../lib/local-history';
@@ -49,6 +51,12 @@ export default function SocialPublish() {
   const [consent,setConsent] = useState(false);
   const [attempted,setAttempted] = useState(false);
   const [notice,setNotice] = useState('');
+  const [connection,setConnection]=useState<'checking'|'local'|'connected'|'unavailable'>('checking');
+  const [submitting,setSubmitting]=useState(false);
+  const [serverError,setServerError]=useState('');
+  const [pendingDemo,setPendingDemo]=useState<PendingDemo|null>(null);
+  const serverBusy=useRef(false);
+  const connectionGeneration=useRef(0);
   const [expanded,setExpanded] = useState<string|null>(null);
   const [clearWarning,setClearWarning] = useState(false);
   const inputRef=useRef<HTMLInputElement|null>(null);
@@ -60,6 +68,23 @@ export default function SocialPublish() {
   const previousFocus=useRef<HTMLElement|null>(null);
   const guideBeforeReopen=useRef<GuideState|null>(null);
 
+  async function checkConnection(){
+    const version=++connectionGeneration.current;
+    setConnection('checking');
+    try{
+      const r=await fetch('/api/demo/connection',{cache:'no-store',signal:AbortSignal.timeout(19000)});
+      const data=await r.json();
+      if(version!==connectionGeneration.current)return;
+      setConnection(r.ok&&data.mode==='local_simulation'&&data.connected===false?'local':r.ok&&data.mode==='connected_demo'&&data.connected===true?'connected':'unavailable');
+    }catch{if(version===connectionGeneration.current)setConnection('unavailable');}
+  }
+  useEffect(()=>{void checkConnection();return()=>{connectionGeneration.current++;};},[]);
+  useEffect(()=>{
+    if(!pendingDemo&&!submitting)return;
+    const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
+    window.addEventListener('beforeunload',warn);
+    return()=>window.removeEventListener('beforeunload',warn);
+  },[pendingDemo,submitting]);
   useEffect(()=> {
     let restoredGuide=newGuide();
     try {restoredGuide=restoreGuide(localStorage.getItem(ONBOARDING_KEY));} catch {setGuideStorageWarning('No pudimos leer la guía guardada. Puedes continuar en esta pestaña.');}
@@ -103,7 +128,7 @@ export default function SocialPublish() {
     if(inputRef.current)inputRef.current.value='';
   }
   async function pickFile(chosen:File|null){
-    if(!chosen)return;
+    if(!chosen||serverBusy.current||pendingDemo)return;
     clearFile();
     const validation=validateFile(chosen);
     if(validation){setFileError(validation);return;}
@@ -130,7 +155,7 @@ export default function SocialPublish() {
     }
   }
   const onFile=(e:ChangeEvent<HTMLInputElement>)=>void pickFile(e.target.files?.[0]??null);
-  const onDrop=(e:DragEvent)=>{e.preventDefault();setDrag(false);if(e.dataTransfer.files.length!==1){setFileError('Selecciona un solo archivo de video.');return;}void pickFile(e.dataTransfer.files[0]);};
+  const onDrop=(e:DragEvent)=>{e.preventDefault();if(serverBusy.current||pendingDemo)return;setDrag(false);if(e.dataTransfer.files.length!==1){setFileError('Selecciona un solo archivo de video.');return;}void pickFile(e.dataTransfer.files[0]);};
   function togglePlatform(platform:Platform){
     const next=selected.includes(platform)?selected.filter(p=>p!==platform):PLATFORMS.filter(p=>selected.includes(p)||p===platform);
     setSelected(next);
@@ -144,6 +169,7 @@ export default function SocialPublish() {
   const attention=history.flatMap(b=>b.targets).filter(t=>t.status==='retryable'||t.status==='uncertain').length;
   const displayedCaption = overrides[previewPlatform].trim() || caption.trim();
   function openReview(){
+    if(connection==='checking'||connection==='unavailable'||serverBusy.current||pendingDemo)return;
     setAttempted(true);
     if(errors.length||loadingMedia){
       document.getElementById('summary-card')?.scrollIntoView({block:'center'});
@@ -156,13 +182,52 @@ export default function SocialPublish() {
     const timer=setTimeout(()=>{void changeHistory(old=>old.map(b=>b.id===id?settleTarget(b,platform):b));},delay);
     timers.current.push(timer);
   }
+  function resetComposer(){closeReview();clearFile();setCaption('');setOverrides(emptyCaptions());setActiveCaption('base');setAttempted(false);}
+  async function sendConnected(pending:PendingDemo){
+    setServerError('');
+    try{
+      const r=await fetch('/api/demo/publications',{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':pending.key},body:JSON.stringify(pending.body),cache:'no-store',signal:AbortSignal.timeout(12000)});
+      const response=await r.json();
+      if(!r.ok){
+        const code=response?.error?.code;
+        if(([400,409,413,415].includes(r.status)&&['INVALID_REQUEST','CONSENT_EXPIRED','IDEMPOTENCY_CONFLICT','PAYLOAD_TOO_LARGE','UNSUPPORTED_MEDIA_TYPE'].includes(code))||(r.status===503&&code==='CAPACITY_EXCEEDED')){
+          setPendingDemo(null);setServerError(code==='CONSENT_EXPIRED'?'La confirmación venció. Revisa y confirma otra vez.':code==='CAPACITY_EXCEEDED'?'El historial de la demo está lleno. No se creó una publicación.':'El servidor rechazó la solicitud. Revisa los datos antes de confirmar de nuevo.');
+          return;
+        }
+        throw new Error('Unknown outcome');
+      }
+      const result=decodePublication(response);
+      const wanted=pending.body.targets.map(t=>t.platform).sort().join(',');
+      if(result.deliveries.map(t=>t.platform).sort().join(',')!==wanted)throw new Error('Mismatched destinations');
+      setPendingDemo(null);resetComposer();setSection('history');setNotice('Simulación guardada en el servidor. No se ha enviado contenido a ninguna red.');
+    }catch{setServerError('Resultado incierto del servidor. No se creará otra solicitud: reintenta la misma con su clave original. No cierres la pestaña hasta consultar el historial.');}
+  }
+  async function retryConnected(){
+    if(serverBusy.current||!pendingDemo)return;
+    serverBusy.current=true;setSubmitting(true);
+    try{await sendConnected(pendingDemo);}finally{serverBusy.current=false;setSubmitting(false);}
+  }
+  async function confirmConnected(){
+    if(serverBusy.current||!file||pendingDemo)return;
+    serverBusy.current=true;setSubmitting(true);setServerError('');
+    const approvedAt=new Date().toISOString();
+    const targets=selected.map(platform=>({platform,caption:overrides[platform].trim()||caption.trim()}));
+    closeReview();
+    try{
+      const pending=await makePending(file,targets,approvedAt);
+      setPendingDemo(pending);await sendConnected(pending);
+    }catch{setServerError('No se pudo calcular la huella del video. No se envió ninguna solicitud.');}
+    finally{serverBusy.current=false;setSubmitting(false);}
+  }
   function confirm(){
+    if(connection==='checking'||connection==='unavailable'||pendingDemo||serverBusy.current)return;
     if(!historyReady||!media||!consent||!inReview.current||errors.length)return;
+    if(connection==='connected'){void confirmConnected();return;}
     inReview.current=false;
     const id=crypto.randomUUID();
     const batch=makeBatch(id,media,selected,caption,overrides,scenario,new Date().toISOString());
     void changeHistory(old=>{markActive(batch.id);return [batch,...old];}).then(ok=>{if(ok)batch.targets.forEach((t,i)=>scheduleResult(id,t.platform,550+i*350));});
-    closeReview();clearFile();setCaption('');setOverrides(emptyCaptions());setActiveCaption('base');setAttempted(false);
+    resetComposer();
     setSection('history');setExpanded(id);setNotice('Simulación iniciada. No se ha enviado contenido a ninguna red.');
   }
   function retry(batch:Batch,platform:Platform){
@@ -227,9 +292,15 @@ export default function SocialPublish() {
     <main className="main">
       <header className="topbar"><div className="mobile-brand"><span className="brand-mark">S</span><strong>SocialPublish.</strong></div><div className="crumb"><span>Workspace</span><Icon name="chevron"/><strong>{title}</strong></div><div className="topbar-right"><span className="demo-tag"><span/> MODO DEMO</span><span className="top-date"><Icon name="shield"/> Privado y local</span></div></header>
       <div className="content">
-        <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/>{section==='compose'?'CREACIÓN MULTIPLATAFORMA':section==='history'?'CENTRO DE ACTIVIDAD':section==='metrics'?'ANALÍTICA MULTIPLATAFORMA':'CONFIGURACIÓN'}</div><h1>{title}<span>.</span></h1><p>{section==='compose'?'Un solo video. Tres redes. Todo bajo tu control.':section==='history'?'Revisa el resultado de cada destino y resuelve problemas sin duplicar publicaciones.':section==='metrics'?'Compara el rendimiento de un video en cada red, con datos y permisos independientes.':'Explora cómo se vincularán las redes a tu espacio de trabajo.'}</p></div>{section!=='compose'?<button className="primary-button top-action" onClick={()=>navigate('compose')}><Icon name="plus"/> Crear publicación</button>:<button className="primary-button top-action compose-top-action" aria-label="Abrir revisión" onClick={openReview} disabled={loadingMedia}><Icon name="eye"/> Revisar publicación <Icon name="arrow"/></button>}</div>
+        <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/>{section==='compose'?'CREACIÓN MULTIPLATAFORMA':section==='history'?'CENTRO DE ACTIVIDAD':section==='metrics'?'ANALÍTICA MULTIPLATAFORMA':'CONFIGURACIÓN'}</div><h1>{title}<span>.</span></h1><p>{section==='compose'?'Un solo video. Tres redes. Todo bajo tu control.':section==='history'?'Revisa el resultado de cada destino y resuelve problemas sin duplicar publicaciones.':section==='metrics'?'Compara el rendimiento de un video en cada red, con datos y permisos independientes.':'Explora cómo se vincularán las redes a tu espacio de trabajo.'}</p></div>{section!=='compose'?<button className="primary-button top-action" onClick={()=>navigate('compose')}><Icon name="plus"/> Crear publicación</button>:<button className="primary-button top-action compose-top-action" aria-label="Abrir revisión" onClick={openReview} disabled={loadingMedia||submitting||!!pendingDemo||connection==='checking'||connection==='unavailable'}><Icon name="eye"/> Revisar publicación <Icon name="arrow"/></button>}</div>
         {historyWarning&&<div className="error-box" role="alert"><Icon name="alert"/>{historyWarning}<button className="icon-button" onClick={clearHistoryWarning} aria-label="Cerrar aviso de historial"><Icon name="close"/></button></div>}
         {guideStorageWarning&&<div className="error-box" role="alert"><Icon name="alert"/>{guideStorageWarning}<button className="icon-button" onClick={()=>setGuideStorageWarning('')} aria-label="Cerrar aviso de guía"><Icon name="close"/></button></div>}
+        {connection==='checking'&&<p className="connection-banner" role="status">Comprobando conexión de la demo…</p>}
+        {connection==='unavailable'&&<div className="error-box" role="alert"><Icon name="alert"/> El backend no está disponible. No se simulará localmente de forma automática.<button className="secondary-button" onClick={()=>void checkConnection()}>Comprobar conexión</button></div>}
+        {connection==='connected'&&<div className="connection-banner" role="status"><Icon name="shield"/> Demo conectada · historial guardado en el servidor · sin envío a redes</div>}
+        {submitting&&<p role="status">Procesando simulación en el servidor…</p>}
+        {serverError&&<div className="error-box" role="alert"><Icon name="alert"/>{serverError}</div>}
+        {pendingDemo&&<button className="secondary-button" disabled={submitting} onClick={()=>void retryConnected()}>Reintentar misma solicitud</button>}
         {notice&&<div className="notice" role="status"><Icon name="check"/>{notice}<button className="icon-button" onClick={()=>setNotice('')} aria-label="Cerrar aviso"><Icon name="close"/></button></div>}
         {section==='compose'&&<>
           <div className="progress-strip" aria-label="Pasos de la publicación">
@@ -239,7 +310,7 @@ export default function SocialPublish() {
             <div className="progress-line"/>
             <div className="progress-step"><span>3</span><div><strong>Revisa y publica</strong><small>Confirmación final</small></div></div>
           </div>
-          <div className="compose-grid">
+          <fieldset className="compose-grid composer-fieldset" disabled={submitting||!!pendingDemo}>
             <div className="editor-panel">
               <section className="card destination-card" aria-labelledby="dest-heading">
                 <div className="card-title"><div><span className="section-number">01</span><h2 id="dest-heading">Destinos</h2><p>Elige dónde quieres compartir tu contenido.</p></div><span className="sub-tag">{count} de 3</span></div>
@@ -266,14 +337,15 @@ export default function SocialPublish() {
               <section className="card preview-card"><div className="preview-title"><div><span className="section-number">PREVIEW</span><h2>Vista previa</h2></div><span className="live-tag"><span/> Local</span></div><div className="preview-tabs" aria-label="Previsualización por red">{PLATFORMS.map(p=><button key={p} className={`preview-tab ${p===previewPlatform?'active':''}`} aria-label={`Vista previa de ${PLATFORM_INFO[p].name}`} aria-pressed={p===previewPlatform} onClick={()=>setPreviewPlatform(p)}>{brand(p)}</button>)}</div>
                 <div className="phone-frame"><div className="phone-screen">{videoUrl&&media?<video key={videoUrl} src={videoUrl} controls playsInline preload="metadata" aria-label="Vista previa del video"/>:<div className="preview-art" role="img" aria-label="Espacio de vista previa del video"><div className="art-grid"/><span className="art-orbit orbit-one"/><span className="art-orbit orbit-two"/><span className="art-play"><Icon name="play"/></span><span className="art-copy">Tu video<br/> va aquí<span>.</span></span><span className="art-placeholder">Selecciona un archivo</span><div className="art-bottom-line"/></div>}</div><div className="phone-caption"><div>{brand(previewPlatform)}<strong>{PLATFORM_INFO[previewPlatform].account}</strong></div><p>{displayedCaption||'Tu descripción aparecerá aquí…'}</p><small>{PLATFORM_INFO[previewPlatform].format} · {selected.includes(previewPlatform)?'vista esquemática':'destino no seleccionado'}</small></div></div><div className="preview-device-hint"><Icon name="eye"/> Simulación visual. No es un preview oficial de la red.</div>
               </section>
-              <section className="card summary-card" id="summary-card"><div className="card-title"><div><span className="section-number">03</span><h2>Resumen de publicación</h2></div></div><div className="summary-row"><span>Destinos</span><strong>{count} redes</strong></div><div className="summary-row"><span>Contenido</span><strong>{media?'1 video listo':'Sin video'}</strong></div><div className="summary-row"><span>Modo</span><strong className="demo-mode">Simulación</strong></div>
-              <label className="scenario-label" htmlFor="scenario">Escenario de prueba</label><select id="scenario" value={scenario} onChange={e=>setScenario(e.target.value as Scenario)}><option value="success">Flujo exitoso</option><option value="partial">Error de Facebook recuperable</option><option value="uncertain">Resultado de Instagram incierto</option></select>
+              <section className="card summary-card" id="summary-card"><div className="card-title"><div><span className="section-number">03</span><h2>Resumen de publicación</h2></div></div><div className="summary-row"><span>Destinos</span><strong>{count} redes</strong></div><div className="summary-row"><span>Contenido</span><strong>{media?'1 video listo':'Sin video'}</strong></div><div className="summary-row"><span>Modo</span><strong className="demo-mode">{connection==='connected'?'Demo conectada':'Simulación'}</strong></div>
+              {connection==='local'&&<><label className="scenario-label" htmlFor="scenario">Escenario de prueba</label><select id="scenario" value={scenario} onChange={e=>setScenario(e.target.value as Scenario)}><option value="success">Flujo exitoso</option><option value="partial">Error de Facebook recuperable</option><option value="uncertain">Resultado de Instagram incierto</option></select></>}
               {attempted&&errors.length>0&&<ul className="validation-list" role="alert">{errors.map(e=><li key={e}>{e}</li>)}</ul>}
-              <button className="primary-button full" onClick={openReview} disabled={loadingMedia}><Icon name="eye"/> Revisar publicación <Icon name="arrow"/></button><p className="summary-hint"><Icon name="shield"/> Verás una confirmación antes de simular.</p></section>
+              <button className="primary-button full" onClick={openReview} disabled={loadingMedia||submitting||!!pendingDemo||connection==='checking'||connection==='unavailable'}><Icon name="eye"/> Revisar publicación <Icon name="arrow"/></button><p className="summary-hint"><Icon name="shield"/> Verás una confirmación antes de simular.</p></section>
             </div>
-          </div>
+          </fieldset>
         </>}
-        {section==='history'&&<>
+        {section==='history'&&(connection==='connected'||connection==='unavailable')&&<ServerHistory onCompose={()=>navigate('compose')}/>}
+        {section==='history'&&connection==='local'&&<>
           <div className="stat-grid"><Stat icon="history" value={history.length} label="Publicaciones demo" tone="purple"/><Stat icon="check" value={completed} label="Destinos listos" tone="green"/><Stat icon="clock" value={pending} label="Procesando" tone="blue"/><Stat icon="alert" value={attention} label="Requieren atención" tone="orange"/></div>
           <section className="card history-card"><div className="card-title"><div><span className="section-number">ACTIVIDAD</span><h2>Publicaciones recientes</h2><p>Solo historial local de simulaciones.</p></div>{history.length>0&&<button className="text-button danger-text" onClick={()=>setClearWarning(true)}>Limpiar historial</button>}</div>
           {clearWarning&&<div className="confirm-clear" role="alert"><span>¿Eliminar el historial de este navegador? No se afectará ninguna red externa.</span><button className="secondary-button" onClick={()=>setClearWarning(false)}>Cancelar</button><button className="danger-button" onClick={()=>{timers.current.forEach(clearTimeout);timers.current=[];clearActive();void changeHistory(()=>[]);setClearWarning(false);setExpanded(null);}}>Eliminar</button></div>}
@@ -284,7 +356,7 @@ export default function SocialPublish() {
           })}</div>}
           </section>
         </>}
-        {section==='metrics'&&<MetricsDashboard history={history} selectedBatchId={metricBatchId} onSelectBatch={setMetricBatchId} onAccounts={()=>navigate('accounts')}/>}
+        {section==='metrics'&&<MetricsDashboard history={connection==='local'?history:[]} selectedBatchId={metricBatchId} onSelectBatch={setMetricBatchId} onAccounts={()=>navigate('accounts')}/>}
         {section==='accounts'&&<>
           <section className="card accounts-intro"><div className="sandbox-icon"><Icon name="shield"/></div><div><h2>Conexiones de demostración</h2><p>No hay cuentas reales vinculadas. El flujo OAuth, validación de permisos y almacenamiento seguro de tokens formarán parte de la integración con el backend.</p></div><span className="demo-tag"><span/> MODO DEMO</span></section>
           <div className="account-grid">{PLATFORMS.map(p=><section key={p} className="card account-card">{brand(p)}<h2>{PLATFORM_INFO[p].name}</h2><span className="account-format">{p==='tiktok'?'Borradores y Direct Post autorizado':'Reels'}</span><p>{p==='tiktok'?'La publicación directa pública requiere elegibilidad y revisión de la API.':'Conexión futura mediante OAuth oficial de Meta y cuenta compatible.'}</p><span className="status-pill warning"><span/> Sin conectar</span><button className="secondary-button full" disabled><Icon name="link"/> Pendiente de integración</button></section>)}</div>
@@ -295,7 +367,7 @@ export default function SocialPublish() {
     {review&&media&&<div className="modal-backdrop" onClick={e=>{if(e.target===e.currentTarget)closeReview();}}><div className="review-modal" ref={reviewRef} role="dialog" aria-modal="true" aria-labelledby="review-title" tabIndex={-1}>
       <div className="modal-header"><span className="modal-spark"><Icon name="sparkles"/></span><button className="icon-button" onClick={closeReview} aria-label="Cerrar revisión"><Icon name="close"/></button></div><h2 id="review-title">¿Todo listo?</h2><p>Revisa exactamente qué se simulará en cada destino.</p><div className="review-file"><Icon name="film"/><span><strong>{media.name}</strong><small>{formatDuration(media.duration)} · {formatBytes(media.bytes)}</small></span></div>
       <div className="review-targets">{selected.map(p=><div key={p} className="review-target">{brand(p)}<div><strong>{PLATFORM_INFO[p].name} <small>· {p==='tiktok'?'Borrador':'Reel'}</small></strong><p>{overrides[p].trim()||caption.trim()||'Sin descripción'}</p></div></div>)}</div>
-      <div className="inline-info review-info"><Icon name="shield"/> La simulación no sube el video ni envía solicitudes a las plataformas.</div>
+      <div className="inline-info review-info"><Icon name="shield"/> {connection==='connected'?'La demo envía la huella del video y los textos al backend local para validar la solicitud. Guarda el resultado, no el video ni los textos, y no contacta a las plataformas.':'La simulación no sube el video ni envía solicitudes a las plataformas.'}</div>
       <label className="consent"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/><span>He revisado los destinos, el contenido y el modo demo. Confirmo la simulación.</span></label>
       <div className="modal-actions"><button className="secondary-button" onClick={closeReview}>Volver</button><button className="primary-button" disabled={!consent} onClick={confirm}>Simular publicación <Icon name="arrow"/></button></div>
     </div></div>}

@@ -19,6 +19,7 @@
     "check:docs": "node scripts/check-docs.mjs",
     "test:browser": "npm --prefix apps/web run test:browser",
     "test:security": "node --test scripts/security-check.test.mjs && node scripts/security-check.mjs",
-    "test:postgres": "npm --prefix apps/api run test:postgres"
+    "test:postgres": "npm --prefix apps/api run test:postgres",
+    "test:connected": "npm --prefix apps/web run test:connected"
   }
 }
