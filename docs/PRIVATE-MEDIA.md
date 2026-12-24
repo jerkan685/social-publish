@@ -28,3 +28,11 @@ Referencia: [FFprobe](https://ffmpeg.org/ffprobe.html).
 En desarrollo iniciar `node infra/media-validator.mjs` con `SOCIAL_MEDIA_ROOT` un directorio privado absoluto y `ffprobe` en /usr/bin, y activar `SOCIAL_MEDIA_MODE=local` en API y web. En local el proceso no tiene aislamiento de red de Docker. Usar credenciales ficticias y una base dedicada.
 
 `npm run test:media:postgres` y `npm run test:media:browser` requieren una base **desechable** `socialpublish_media_test`, FFmpeg/FFprobe, Chromium y las variables de conexión del entorno de test. Pruebas reales: MP4/H.264 y WebM/VP9 sintéticos, hash/tamaño, stream incorrecto, falso video rechazado, aislamiento, replay, borrado y publicación que exige el mismo objeto verificado. Docker QA prueba worker sin red, claves ausentes, acceso a archivos promovidos denegado y volumen persistente tras reiniciar servicios.
+
+### Contención de rutas y archivos (SEC-01)
+
+Las alertas CodeQL #3–6 (`js/path-injection`) identificaron trazas desde un cuerpo HTTP hasta las rutas de metadatos. El UUID existente ya restringía componentes; se añade defensa explícita: resolver cada hijo, comprobar prefijo con separador y padre exacto, comprobar que el directorio real corresponde al esperado y rechazar enlaces simbólicos. La lectura de JSON abre con `O_NOFOLLOW` / `O_NONBLOCK` y verifica el descriptor regular, un solo hardlink y un límite real de 4 KiB. La cola reutiliza el mismo verificador de ruta y descriptor, y calcula SHA-256 por bloques acotados.
+
+Las pruebas de directorios temporales reprodujeron lectura y borrado fuera de `ready` si se sustituía ese directorio por un enlace local, y aceptación de hardlinks en video/metadatos. No es evidencia de una explotación HTTP remota: requiere manipulación local del volumen. Tras el arreglo se rechazan esos casos; una sustitución durante la transferencia tampoco debe escribir marcas ni eliminar la carpeta ajena. El directorio debe ser absoluto y canónico, sin enlaces de directorio; mantener los permisos del volumen y el aislamiento del validador. No se pretende proteger de carreras arbitrarias de un proceso privilegiado capaz de reemplazar directorios después de la comprobación; no compartir el volumen con procesos no confiables.
+
+Referencia de regla: [CodeQL JS path injection](https://codeql.github.com/codeql-query-help/javascript/js-path-injection/).
