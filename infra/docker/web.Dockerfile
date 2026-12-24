@@ -15,6 +15,8 @@ COPY --chown=node:node apps/web/public ./public
 
 FROM source AS development
 ENV NODE_ENV=development HOSTNAME=0.0.0.0 PORT=3000
+# Pre-create the parent as node before Compose mounts the cache tmpfs.
+RUN mkdir -p .next/cache
 EXPOSE 3000
 CMD ["node", "node_modules/next/dist/bin/next", "dev", "--hostname", "0.0.0.0", "--port", "3000"]
 
