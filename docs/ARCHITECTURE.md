@@ -1,6 +1,6 @@
 # Arquitectura v0.1 — SocialPublish
 
-Fecha: 2026-12-24. Estado: decisiones iniciales, no despliegue productivo.
+Fecha: 2026-12-24. Estado: arquitectura objetivo; ver [estado de implementación](IMPLEMENTATION-STATUS.md) para el prototipo local y los componentes pendientes.
 
 ## Objetivo
 
@@ -23,7 +23,7 @@ MVP web responsive para escritorio y móvil. Empezar por videos cortos verticale
 | Deploy inicial | Docker Compose para web, API, worker, Postgres y storage | Costos bajos, escalado gradual |
 | Redis | Diferido | Añadir solo si la medición de carga demuestra necesidad |
 
-No se fijan versiones exactas de dependencias aún no instaladas. Fijar versiones y lockfile al incorporar cada servicio. El núcleo v0.1 sí corre sobre Node 24 sin paquetes externos; no equivale a un backend Nest implementado.
+No se fijan versiones exactas de dependencias aún no instaladas. Fijar versiones y lockfile al incorporar cada servicio. El núcleo v0.1 corre sobre Node 24 sin paquetes externos. El prototipo NestJS y Next.js tiene lockfiles separados y utiliza exclusivamente simulación; no equivale a las integraciones ni a la infraestructura productiva descritas aquí.
 
 ## 2. Topología
 

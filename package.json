@@ -3,6 +3,20 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
-  "scripts": { "test": "node --test packages/domain/test/*.test.ts", "demo": "node packages/domain/src/demo.ts" }
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test packages/domain/test/*.test.ts",
+    "demo": "node packages/domain/src/demo.ts",
+    "install:apps": "npm ci --prefix apps/api && npm ci --prefix apps/web",
+    "test:api": "npm --prefix apps/api test",
+    "test:web": "npm --prefix apps/web test",
+    "build:web": "npm --prefix apps/web run build",
+    "test:all": "npm test && npm run test:api && npm run test:web && npm run build:web && npm run check:docs",
+    "dev:web": "npm --prefix apps/web run dev",
+    "start:api": "npm --prefix apps/api run build && npm --prefix apps/api start",
+    "check:docs": "node scripts/check-docs.mjs",
+    "test:browser": "npm --prefix apps/web run test:browser"
+  }
 }

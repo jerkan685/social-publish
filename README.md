@@ -1,34 +1,61 @@
 # SocialPublish
 
-Publica un mismo video en Instagram Reels, Facebook Reels y TikTok desde un solo lugar. Cada destino conserva su propio estado, texto, configuración, aprobación y resultado.
+Gestiona un mismo video para Instagram Reels, Facebook Reels y TikTok desde un panel. Cada destino conserva su propio texto, consentimiento, configuración y resultado.
 
-**Estado:** fase 0. Arquitectura, dominio ejecutable y pruebas locales. Todavía no hay interfaz web, integración OAuth, almacenamiento persistente ni publicaciones reales.
+**Estado: prototipo funcional en simulación local.** El panel Next.js, la API NestJS y el dominio prueban partes del flujo con datos ficticios; aún no están unidos en un flujo productivo. No hay OAuth, Postgres persistente ni envíos reales. TikTok se maneja como borrador en la demo; el Direct Post público requiere elegibilidad y auditoría de TikTok.
 
-## Ejecutar el núcleo actual
+## Empezar
 
-Requiere Node.js 24. No requiere dependencias externas ni credenciales.
+Requiere Node.js 24 (las aplicaciones tienen dependencias fijadas y lockfiles independientes).
 
 ```bash
-npm test
-npm run demo
+npm run install:apps
+npm run dev:web
 ```
 
-La demo usa adaptadores simulados; no envía contenido a ninguna red social. Un borrador de TikTok no se registra como publicación pública.
+Abrir http://localhost:3000. Seleccionar un video propio desde el equipo, editar textos, elegir destinos, revisar consentimiento y simular publicaciones. Los datos de la demo son ficticios; no se suben videos a ninguna red.
 
-## Decisiones
+En otra terminal para ejecutar la API local de referencia:
 
-- Monorepo TypeScript; interfaz Next.js, backend NestJS y worker separado.
-- PostgreSQL como fuente de verdad y cola transaccional inicial; almacenamiento de objetos S3 compatible; FFmpeg en worker aislado.
-- Integraciones oficiales mediante adaptadores desacoplados, nunca contraseñas de redes sociales ni automatizaciones de navegador.
+```bash
+npm run start:api
+```
+
+Ver http://127.0.0.1:3001/v1/health. Documentación de [API local y ejemplo](apps/api/README.md). La API no se debe exponer a Internet.
+
+## QA local
+
+```bash
+npm test          # dominio TypeScript
+npm run demo      # simulación sin redes
+npm run test:api  # compilación y HTTP real en loopback
+npm run test:web  # pruebas del frontend
+npm run build:web # Next.js producción
+npm run test:all  # dominio, API, web, build y documentación
+npm run test:browser # E2E Chromium; requiere FFmpeg y navegador instalado tras build web
+```
+
+Para E2E, si no se usa el Chromium administrado por Playwright, configurar `CHROMIUM_PATH` con un ejecutable compatible; ver [comandos y requisitos del frontend](apps/web/README.md). Sin GitHub Actions por defecto. La matriz QA distingue pruebas ejecutadas, simulación y requisitos pendientes. No registrar tokens, medios de clientes ni secretos en el repositorio.
+
+## Arquitectura y decisiones
+
+- Monorepo TypeScript, front Next.js/React, API NestJS y worker independiente.
+- PostgreSQL como fuente de verdad y cola transaccional inicial (pendiente implementar); almacenamiento de objetos S3 compatible, FFmpeg aislado.
+- Integraciones oficiales con adaptadores desacoplados. No automatizar navegadores ni simular publicación real. 
+- Instagram, Facebook y TikTok reciben tareas independientes, sin prometer publicación atómica ni exactamente una vez fuera de nuestro sistema.
 - TikTok Direct Post público depende de auditoría y elegibilidad; hasta entonces, borrador autorizado o exportación manual.
-- El usuario confirma el contenido y destinos antes de enviar. Sin publicación silenciosa ni reintentos que puedan duplicar posts.
 
-## Documentación
+## Documentación y skills del repositorio
 
+- [Plan maestro y backlog](docs/MASTER-PLAN.md)
 - [Arquitectura](docs/ARCHITECTURE.md)
-- [Integraciones y limitaciones](docs/PLATFORM-APIS.md)
-- [Roadmap y criterios de aceptación](docs/ROADMAP.md)
+- [Estado de implementación y límites](docs/IMPLEMENTATION-STATUS.md)
+- [Integraciones y limitaciones oficiales](docs/PLATFORM-APIS.md)
+- [Plan QA y casos de prueba](docs/QA-TEST-PLAN.md)
+- [Evidencia de pruebas de esta entrega](docs/QA-RESULTS.md)
+- [Errores, reintentos y reconciliación](docs/ERROR-HANDLING.md)
+- [Procedimientos operativos](docs/OPERATIONS-RUNBOOK.md)
+- [Roadmap inicial](docs/ROADMAP.md)
+- [AGENTS.md / skills](AGENTS.md)
 
-El núcleo de referencia está en `packages/domain`. Pruebas con Node Test Runner, sin consumir GitHub Actions.
-
-No se incluyen secretos ni tokens; no habilitar integraciones reales hasta completar las fases de seguridad y validación de proveedores.
+Próxima fase: persistencia transaccional, cuentas y OAuth, unir panel/API, y probar adaptadores reales con cuentas de prueba autorizadas. La aprobación de publicación externa se obtiene antes de cualquier prueba que produzca efectos reales.

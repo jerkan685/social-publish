@@ -1,0 +1,22 @@
+# Estado de implementación actual
+
+**Fase de prototipo local** — no producción.
+
+| Componente | Implementado | Pendiente |
+| --- | --- | --- |
+| Dominio | Validación, estados por destino, idempotencia, snapshot, timeout, errores seguros y recuperación de resultados inciertos | Persistencia, leases y reconciliación remota |
+| Web | Next.js, compositor, selección/preview local, cuentas ficticias y flujo de confirmación/simulación | Autenticación, API real, storage y conectores |
+| API | NestJS de simulación, health, crear y consultar lotes ficticios, validación, idempotencia y errores normalizados | Auth, RLS, PostgreSQL/worker durable, subida, OAuth, adaptadores |
+| Seguridad | No credenciales ni llamadas sociales; API local, límites JSON, no CORS; consentimientos y códigos seguros | Pruebas sobre DB/auth real, firmas webhooks, cifrado de credentials, validación de archivos en worker |
+
+## Límites importantes
+
+- La interfaz y la API ejecutan simulaciones separadas; no afirman estar integradas.
+- El API usa datos in-memory; las pruebas de concurrencia local no son demostración de tolerancia a reinicios o workers distribuidos.
+- Un identificador SIMULATED- o estado mostrado en la demo no representa un post remoto.
+- No se ha creado una app de Meta/TikTok ni solicitado revisión; no se han vinculado cuentas.
+- Ningún script de test publica contenido ni usa tokens de proveedores.
+
+## Reproducción
+
+Consultar README y comandos de cada aplicación. Resultados de QA anteriores a esta fase (20 pruebas) son evidencia histórica; los resultados de esta entrega están en el PR correspondiente. Las tablas en plan maestro y QA son metas/requisitos cuando no hay un test explícitamente ejecutado.
