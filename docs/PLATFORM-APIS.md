@@ -1,5 +1,7 @@
 # Integraciones oficiales — investigación inicial 2026-12-24
 
+Decisión del producto: Instagram, Facebook y TikTok tendrán tres conexiones independientes y tres flujos de vinculación separados; no agrupar Instagram/Facebook aunque ambas sean de Meta.
+
 Las APIs y los términos cambian. Revalidar cada endpoint, versión, permiso y requisitos de formato con una app de prueba antes de activar el adaptador real.
 
 ## Instagram Reels

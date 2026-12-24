@@ -6,6 +6,8 @@ Fecha: 2026-12-24. Estado: arquitectura objetivo; ver [estado de implementación
 
 Una sola subida por pieza de contenido. El usuario conecta cuentas autorizadas, selecciona destinos, edita un texto base y variaciones por red, previsualiza, acepta y publica. Las tres tareas corren independientemente; no hay transacción atómica entre redes. Una red puede tardar o necesitar intervención mientras las otras terminan.
 
+**Decisión de cuenta:** OAuth y conexiones separados para Instagram, Facebook y TikTok; nunca vincular las dos de Meta como una conexión conjunta. Cada red mantiene identidad, consentimiento, scopes, credenciales, estado y revocación propios.
+
 MVP web responsive para escritorio y móvil. Empezar por videos cortos verticales, sin edición audiovisual avanzada, sin IA obligatoria y sin aplicaciones nativas. Diseñar multiusuario desde el origen para poder ofrecerlo a negocios y creadores. La publicación de cuentas personales no se promete: depende del proveedor.
 
 ## 1. Stack
