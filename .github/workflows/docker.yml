@@ -1,0 +1,64 @@
+name: Docker QA
+on:
+  pull_request:
+    paths:
+      - '**/package.json'
+      - '**/package-lock.json'
+      - 'apps/**'
+      - 'packages/**'
+      - 'infra/docker/**'
+      - '.dockerignore'
+      - 'compose*.yaml'
+      - 'scripts/docker-smoke.mjs'
+      - '.github/workflows/docker.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/**'
+      - 'packages/**'
+      - 'infra/docker/**'
+      - '.dockerignore'
+      - 'compose*.yaml'
+      - 'scripts/docker-smoke.mjs'
+      - '.github/workflows/docker.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: docker-qa-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build-and-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Set up Node.js 24
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - name: Validate Compose definitions
+        run: |
+          docker version
+          docker compose version
+          docker compose -f compose.yaml config --quiet
+          docker compose -f compose.yaml -f compose.dev.yaml config --quiet
+      - name: Build runtime images and wait for healthy services
+        run: docker compose -f compose.yaml up --build -d --wait --wait-timeout 120
+      - name: Runtime smoke tests
+        run: node scripts/docker-smoke.mjs
+      - name: Stop runtime containers
+        run: docker compose -f compose.yaml down
+      - name: Build and start development configuration
+        run: docker compose -f compose.yaml -f compose.dev.yaml up --build -d --wait --wait-timeout 180
+      - name: Development smoke tests
+        run: node scripts/docker-smoke.mjs --development
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose -f compose.yaml logs --no-color --tail=100
+      - name: Remove test containers
+        if: always()
+        run: docker compose -f compose.yaml -f compose.dev.yaml down --remove-orphans

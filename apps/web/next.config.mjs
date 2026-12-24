@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Keep standard local QA compatible with next start; the Docker build uses a minimal traced server.
+  ...(process.env.SOCIAL_DOCKER_STANDALONE === '1' ? {output: 'standalone'} : {}),
   devIndicators: false,
   poweredByHeader: false,
   reactStrictMode: true,
