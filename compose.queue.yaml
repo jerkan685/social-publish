@@ -1,0 +1,41 @@
+# Durable local simulation worker; no external provider calls or credentials.
+services:
+  web:
+    environment:
+      SOCIAL_QUEUE_MODE: local
+  api:
+    environment:
+      SOCIAL_QUEUE_MODE: local
+  publication-worker:
+    build:
+      context: .
+      dockerfile: infra/docker/api.Dockerfile
+      target: runtime-media
+    entrypoint: ["node","/app/apps/api/dist/apps/api/src/queue-worker.js"]
+    command: []
+    networks: [demo_data]
+    environment:
+      SOCIAL_QUEUE_MODE: local
+      SOCIAL_MEDIA_MODE: local
+      SOCIAL_MEDIA_ROOT: /app/media
+      SOCIAL_DB_HOST: db
+      SOCIAL_DB_PORT: '5432'
+      SOCIAL_DB_NAME: socialpublish_demo
+      SOCIAL_DB_USER: social_demo
+      SOCIAL_DB_PASSWORD_FILE: /run/secrets/demo_db_password
+    secrets: [demo_db_password]
+    volumes:
+      - demo_private_media:/app/media:ro
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    pids_limit: 64
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=16m,mode=1777
+    restart: 'no'
+    stop_grace_period: 15s
+    depends_on:
+      api:
+        condition: service_healthy

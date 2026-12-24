@@ -1,0 +1,36 @@
+import test,{before,after} from 'node:test';import assert from 'node:assert/strict';import {spawn,execFileSync} from 'node:child_process';import {mkdtemp,writeFile,rm,mkdir} from 'node:fs/promises';import {randomBytes} from 'node:crypto';import {tmpdir} from 'node:os';import {join,resolve} from 'node:path';import {chromium} from 'playwright';
+const base='http://127.0.0.1:4323',gateway=randomBytes(32).toString('hex');let temp,video,root,api,web,validator,worker,browser,workerEnv;
+const wait=async(url,p)=>{for(let i=0;i<120;i++){if(p.exitCode!==null)throw new Error('Server exited');try{if((await fetch(url)).ok)return;}catch{}await new Promise(r=>setTimeout(r,100));}throw new Error('Server unavailable');};
+const stop=p=>new Promise(r=>{if(!p||p.exitCode!==null||p.signalCode!==null)return r();p.once('exit',r);p.kill();});
+const startWorker=()=>spawn(process.execPath,['dist/apps/api/src/queue-worker.js'],{cwd:resolve('../api'),env:workerEnv,stdio:'inherit'});
+before(async()=>{
+ if(process.env.SOCIAL_DB_NAME!=='socialpublish_queue_test')throw new Error('Dedicated queue test DB required');temp=await mkdtemp(join(tmpdir(),'sp-queue-browser-'));root=join(temp,'store');const keyFile=join(temp,'key');await writeFile(keyFile,gateway,{mode:0o600});video=join(temp,'synthetic.mp4');execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color=size=360x640:rate=5','-t','1','-an','-c:v','libx264','-pix_fmt','yuv420p',video]);
+ const env={...process.env,SOCIAL_AUTH_MODE:'local',SOCIAL_MEDIA_MODE:'local',SOCIAL_QUEUE_MODE:'local',SOCIAL_MEDIA_ROOT:root,SOCIAL_DEMO_GATEWAY_MODE:'local',SOCIAL_DEMO_KEY_FILE:keyFile,SOCIAL_PERSISTENCE:'postgres',PORT:'3001',NEXT_TELEMETRY_DISABLED:'1'};
+ workerEnv={PATH:process.env.PATH,SOCIAL_QUEUE_MODE:'local',SOCIAL_MEDIA_MODE:'local',SOCIAL_MEDIA_ROOT:root,SOCIAL_DB_HOST:process.env.SOCIAL_DB_HOST,SOCIAL_DB_PORT:process.env.SOCIAL_DB_PORT,SOCIAL_DB_NAME:process.env.SOCIAL_DB_NAME,SOCIAL_DB_USER:process.env.SOCIAL_DB_USER,SOCIAL_DB_PASSWORD_FILE:process.env.SOCIAL_DB_PASSWORD_FILE};
+ validator=spawn(process.execPath,[resolve('../../infra/media-validator.mjs')],{env:{PATH:process.env.PATH,SOCIAL_MEDIA_ROOT:root},stdio:'ignore'});
+ api=spawn(process.execPath,['dist/apps/api/src/main.js'],{cwd:resolve('../api'),env,stdio:'inherit'});await wait('http://127.0.0.1:3001/v1/health',api);
+ web=spawn(process.execPath,['node_modules/next/dist/bin/next','start','--hostname','127.0.0.1','--port','4323'],{env,stdio:'inherit'});await wait(base,web);browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
+});
+after(async()=>{await browser?.close();await stop(web);await stop(api);await stop(worker);await stop(validator);if(temp)await rm(temp,{recursive:true,force:true});});
+async function account(email){const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage(),external=[],errors=[];await context.route('**/*',r=>{if(r.request().url().startsWith(base)||r.request().url().startsWith('blob:'))return r.continue();external.push(r.request().url());return r.abort();});page.on('pageerror',e=>errors.push(String(e)));
+ await page.goto(base);await page.getByRole('button',{name:'Crear una cuenta de demo'}).click();await page.getByLabel('Correo electrónico').fill(email);await page.getByLabel('Contraseña').fill('queue-browser-only-2026');const r=page.waitForResponse(res=>res.url().endsWith('/api/demo/auth/register')&&res.request().method()==='POST');await page.getByRole('button',{name:'Crear cuenta',exact:true}).click();const identity=(await(await r).json()).identity;await page.getByRole('button',{name:/Saltar por ahora/}).click();await page.getByText(/cola durable activa/).waitFor();return {context,page,identity,external,errors};}
+async function enqueue(a,scenario){
+ await a.page.getByLabel('Seleccionar archivo de video').setInputFiles(video);await a.page.getByText('Listo para revisión',{exact:true}).waitFor();await a.page.getByLabel('Escenario del worker (demo)').selectOption(scenario);
+ await a.page.getByRole('button',{name:'Revisar publicación'}).click();await a.page.getByRole('dialog').getByRole('checkbox',{name:/He revisado/}).check();
+ const ready=a.page.waitForResponse(r=>r.url().endsWith('/api/demo/queue/publications')&&r.request().method()==='POST').then(r=>r.status());
+ await a.page.getByRole('dialog').getByRole('button',{name:'Simular publicación'}).click();assert.equal(await ready,202);
+ await a.page.getByRole('heading',{name:'Publicaciones en cola'}).waitFor();await a.page.getByText(/Publicación encolada/).waitFor();const data=await a.page.evaluate(async w=>fetch('/api/demo/queue/publications',{headers:{'X-Social-Workspace-View':w}}).then(r=>r.json()),a.identity.workspaceId);return data.items[0].id;
+}
+test('browser enqueues while worker stopped, later processes retry independently and preserves uncertain state across reload',async()=>{
+ const a=await account('queue-browser-a@example.test'),b=await account('queue-browser-b@example.test');
+ try{
+  const first=await enqueue(a,'transient_fb');const header=a.page.getByRole('button',{name:new RegExp('Cola '+first.slice(0,8))});await header.click();assert.equal(await a.page.getByText('En cola (demo)',{exact:true}).count(),3);worker=startWorker();
+  await a.page.getByText('Listo con borrador',{exact:true}).waitFor({timeout:20000});assert.equal(await a.page.getByText(/Intentos: 2\/3/).count(),1);assert.equal(await a.page.getByText('Publicado (demo)',{exact:true}).count(),2);
+  await b.page.getByRole('button',{name:'Historial',exact:true}).click();await b.page.getByText('Tu cola empieza aquí').waitFor();
+  await stop(worker);await a.page.getByRole('button',{name:'Nueva publicación',exact:true}).click();const second=await enqueue(a,'uncertain_ig');worker=startWorker();await a.page.getByRole('button',{name:new RegExp('Cola '+second.slice(0,8))}).click();
+  await a.page.getByText('Requiere conciliación',{exact:true}).waitFor({timeout:20000});await a.page.getByText('Resultado incierto',{exact:true}).waitFor();assert.equal(await a.page.getByRole('button',{name:/Reintentar ahora Instagram/}).count(),0);await a.page.getByRole('button',{name:'Ver trazabilidad',exact:true}).click();await a.page.locator('.queue-events').getByText(/Incierto/).waitFor();
+  if(process.env.SOCIAL_QUEUE_SCREENSHOTS){await mkdir(process.env.SOCIAL_QUEUE_SCREENSHOTS,{recursive:true});await a.page.screenshot({path:join(process.env.SOCIAL_QUEUE_SCREENSHOTS,'cola-publicacion.png')});}
+  await a.page.reload();await a.page.getByRole('button',{name:'Historial',exact:true}).click();await a.page.getByRole('button',{name:new RegExp('Cola '+second.slice(0,8))}).waitFor();assert.equal(await a.page.getByText('Requiere conciliación',{exact:true}).count(),1);assert.deepEqual(a.external,[]);assert.deepEqual(b.external,[]);assert.deepEqual(a.errors,[]);
+ }finally{await a.context.close();await b.context.close();}
+});
+test('queue gateway blocks anonymous and cross-origin retry/creation',async()=>{assert.equal((await fetch(base+'/api/demo/queue/publications')).status,401);assert.equal((await fetch(base+'/api/demo/queue/publications',{method:'POST',headers:{origin:'https://evil.example','content-type':'application/json'},body:'{}'})).status,403);});

@@ -12,7 +12,8 @@
     "test:connected": "node --test tests/connected-browser.test.mjs",
     "test:auth:browser": "node --test tests/auth-browser.test.mjs",
     "test:oauth:browser": "node --test tests/oauth-browser.test.mjs",
-    "test:media:browser": "node --test tests/media-browser.test.mjs"
+    "test:media:browser": "node --test tests/media-browser.test.mjs",
+    "test:queue:browser": "node --test tests/queue-browser.test.mjs"
   },
   "engines": {
     "node": ">=24"

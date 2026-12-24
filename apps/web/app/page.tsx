@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { Icon, type IconName } from './icons';
 import { Onboarding } from './onboarding';
+import {QueueHistory} from './queue-history';
+import {decodeQueue,type QueueScenario} from '../lib/queue-contract';
 import {PrivateMediaLibrary} from './private-media-library';
 import {privateReceipt} from '../lib/private-media';
 import {OAuthAccounts} from './oauth-accounts';
@@ -60,10 +62,12 @@ function SocialPublish({identity,onLogout,onSessionChanged}:{identity?:Identity;
   const [notice,setNotice] = useState('');
   const [connection,setConnection]=useState<'checking'|'local'|'connected'|'unavailable'>('checking');
   const [mediaConnected,setMediaConnected]=useState(false);
+  const [queueConnected,setQueueConnected]=useState(false);
+  const [queueScenario,setQueueScenario]=useState<QueueScenario>('success');
   const [mediaPhase,setMediaPhase]=useState('');
   const [submitting,setSubmitting]=useState(false);
   const [serverError,setServerError]=useState('');
-  const [pendingDemo,setPendingDemo]=useState<PendingDemo|null>(null);
+  const [pendingDemo,setPendingDemo]=useState<(PendingDemo&{queueScenario?:QueueScenario})|null>(null);
   const serverBusy=useRef(false);
   const connectionGeneration=useRef(0);
   const [expanded,setExpanded] = useState<string|null>(null);
@@ -85,7 +89,7 @@ function SocialPublish({identity,onLogout,onSessionChanged}:{identity?:Identity;
       const data=await r.json();
       if(version!==connectionGeneration.current)return;
       if(identity&&(r.status===401||r.status===409)){onSessionChanged();return;}
-      setMediaConnected(r.ok&&data.mediaMode==='private_local'&&!!identity);
+      if(r.ok){setMediaConnected(data.mediaMode==='private_local'&&!!identity);setQueueConnected(data.queueMode==='durable_local'&&!!identity);}
       setConnection(!identity&&r.ok&&data.mode==='local_simulation'&&data.connected===false?'local':r.ok&&data.mode==='connected_demo'&&data.connected===true?'connected':'unavailable');
     }catch{if(version===connectionGeneration.current)setConnection('unavailable');}
   }
@@ -194,7 +198,7 @@ function SocialPublish({identity,onLogout,onSessionChanged}:{identity?:Identity;
     timers.current.push(timer);
   }
   function resetComposer(){closeReview();clearFile();setCaption('');setOverrides(emptyCaptions());setActiveCaption('base');setAttempted(false);}
-  async function sendConnected(pending:PendingDemo){
+  async function sendConnected(pending:PendingDemo&{queueScenario?:QueueScenario}){
     setServerError('');
     let posting=false;
     try{
@@ -211,7 +215,8 @@ function SocialPublish({identity,onLogout,onSessionChanged}:{identity?:Identity;
         const receipt=privateReceipt(raw);if(receipt.id!==pending.body.assetId||receipt.sha256!==pending.body.assetSha256||receipt.bytes!==file.size)throw new Error('Mismatched media');
       }
       posting=true;setMediaPhase('Guardando resultado simulado…');
-      const r=await fetch('/api/demo/publications',{method:'POST',headers:{...viewHeaders(identity?.workspaceId),'Content-Type':'application/json','Idempotency-Key':pending.key},body:JSON.stringify(pending.body),cache:'no-store',signal:AbortSignal.timeout(12000)});
+      const queued=pending.queueScenario!==undefined;
+      const r=await fetch(queued?'/api/demo/queue/publications':'/api/demo/publications',{method:'POST',headers:{...viewHeaders(identity?.workspaceId),'Content-Type':'application/json','Idempotency-Key':pending.key},body:JSON.stringify(queued?{...pending.body,scenario:pending.queueScenario}:pending.body),cache:'no-store',signal:AbortSignal.timeout(12000)});
       const response=await r.json();
       if(!r.ok){
         const code=response?.error?.code;
@@ -222,10 +227,10 @@ function SocialPublish({identity,onLogout,onSessionChanged}:{identity?:Identity;
         }
         throw new Error('Unknown outcome');
       }
-      const result=decodePublication(response);
+      const result=queued?decodeQueue(response):decodePublication(response);
       const wanted=pending.body.targets.map(t=>t.platform).sort().join(',');
       if(result.deliveries.map(t=>t.platform).sort().join(',')!==wanted)throw new Error('Mismatched destinations');
-      setPendingDemo(null);resetComposer();setSection('history');setNotice('Simulación guardada en el servidor. No se ha enviado contenido a ninguna red.');
+      setPendingDemo(null);resetComposer();setSection('history');setNotice(queued?'Publicación encolada. Cada destino se procesa de forma independiente en modo demo.':'Simulación guardada en el servidor. No se ha enviado contenido a ninguna red.');
     }catch{setServerError(posting?'Resultado incierto del servidor. No se creará otra solicitud: reintenta la misma con su clave original. No cierres la pestaña hasta consultar el historial.':'No se confirmó la transferencia privada. Reintenta la misma solicitud; todavía no se envió la publicación simulada.');}finally{setMediaPhase('');}
   }
   async function retryConnected(){
@@ -240,7 +245,7 @@ function SocialPublish({identity,onLogout,onSessionChanged}:{identity?:Identity;
     const targets=selected.map(platform=>({platform,caption:overrides[platform].trim()||caption.trim()}));
     closeReview();
     try{
-      const pending=await makePending(file,targets,approvedAt);
+      const pending={...await makePending(file,targets,approvedAt),...(queueConnected?{queueScenario}:{} )};
       setPendingDemo(pending);await sendConnected(pending);
     }catch{setServerError('No se pudo calcular la huella del video. No se envió ninguna solicitud.');}
     finally{serverBusy.current=false;setSubmitting(false);}
@@ -323,7 +328,7 @@ function SocialPublish({identity,onLogout,onSessionChanged}:{identity?:Identity;
         {guideStorageWarning&&<div className="error-box" role="alert"><Icon name="alert"/>{guideStorageWarning}<button className="icon-button" onClick={()=>setGuideStorageWarning('')} aria-label="Cerrar aviso de guía"><Icon name="close"/></button></div>}
         {connection==='checking'&&<p className="connection-banner" role="status">Comprobando conexión de la demo…</p>}
         {connection==='unavailable'&&<div className="error-box" role="alert"><Icon name="alert"/> El backend no está disponible. No se simulará localmente de forma automática.<button className="secondary-button" onClick={()=>void checkConnection()}>Comprobar conexión</button></div>}
-        {connection==='connected'&&<div className="connection-banner" role="status"><Icon name="shield"/> Demo conectada · historial guardado en el servidor · sin envío a redes{mediaConnected?' · subida privada activa':''}</div>}
+        {connection==='connected'&&<div className="connection-banner" role="status"><Icon name="shield"/> Demo conectada · historial guardado en el servidor · sin envío a redes{mediaConnected?' · subida privada activa':''}{queueConnected?' · cola durable activa':''}</div>}
         {submitting&&<p role="status">{mediaPhase||'Procesando simulación en el servidor…'}</p>}
         {serverError&&<div className="error-box" role="alert"><Icon name="alert"/>{serverError}</div>}
         {pendingDemo&&<button className="secondary-button" disabled={submitting} onClick={()=>void retryConnected()}>Reintentar misma solicitud</button>}
@@ -365,12 +370,14 @@ function SocialPublish({identity,onLogout,onSessionChanged}:{identity?:Identity;
               </section>
               <section className="card summary-card" id="summary-card"><div className="card-title"><div><span className="section-number">03</span><h2>Resumen de publicación</h2></div></div><div className="summary-row"><span>Destinos</span><strong>{count} redes</strong></div><div className="summary-row"><span>Contenido</span><strong>{media?'1 video listo':'Sin video'}</strong></div><div className="summary-row"><span>Modo</span><strong className="demo-mode">{connection==='connected'?'Demo conectada':'Simulación'}</strong></div>
               {connection==='local'&&<><label className="scenario-label" htmlFor="scenario">Escenario de prueba</label><select id="scenario" value={scenario} onChange={e=>setScenario(e.target.value as Scenario)}><option value="success">Flujo exitoso</option><option value="partial">Error de Facebook recuperable</option><option value="uncertain">Resultado de Instagram incierto</option></select></>}
+              {queueConnected&&<><label className="scenario-label" htmlFor="queue-scenario">Escenario del worker (demo)</label><select id="queue-scenario" value={queueScenario} onChange={e=>setQueueScenario(e.target.value as QueueScenario)}><option value="success">Flujo exitoso</option><option value="transient_fb">Facebook: fallo temporal y recuperación</option><option value="uncertain_ig">Instagram: resultado incierto</option><option value="exhausted_fb">Facebook: intentos agotados</option></select></>}
               {attempted&&errors.length>0&&<ul className="validation-list" role="alert">{errors.map(e=><li key={e}>{e}</li>)}</ul>}
               <button className="primary-button full" onClick={openReview} disabled={loadingMedia||submitting||!!pendingDemo||connection==='checking'||connection==='unavailable'}><Icon name="eye"/> Revisar publicación <Icon name="arrow"/></button><p className="summary-hint"><Icon name="shield"/> Verás una confirmación antes de simular.</p></section>
             </div>
           </fieldset>
         </>}
-        {section==='history'&&(connection==='connected'||connection==='unavailable')&&<ServerHistory onCompose={()=>navigate('compose')} workspaceId={identity?.workspaceId} onSessionChanged={onSessionChanged}/>}
+        {section==='history'&&queueConnected&&identity&&<QueueHistory workspaceId={identity.workspaceId} onSessionChanged={onSessionChanged} onCompose={()=>navigate('compose')}/>}
+        {section==='history'&&!queueConnected&&(connection==='connected'||connection==='unavailable')&&<ServerHistory onCompose={()=>navigate('compose')} workspaceId={identity?.workspaceId} onSessionChanged={onSessionChanged}/>}
         {section==='history'&&connection==='local'&&<>
           <div className="stat-grid"><Stat icon="history" value={history.length} label="Publicaciones demo" tone="purple"/><Stat icon="check" value={completed} label="Destinos listos" tone="green"/><Stat icon="clock" value={pending} label="Procesando" tone="blue"/><Stat icon="alert" value={attention} label="Requieren atención" tone="orange"/></div>
           <section className="card history-card"><div className="card-title"><div><span className="section-number">ACTIVIDAD</span><h2>Publicaciones recientes</h2><p>Solo historial local de simulaciones.</p></div>{history.length>0&&<button className="text-button danger-text" onClick={()=>setClearWarning(true)}>Limpiar historial</button>}</div>

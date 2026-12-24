@@ -15,7 +15,7 @@ export function PrivateMediaLibrary({workspaceId,onSessionChanged}:{workspaceId:
  useEffect(()=>{void load();return()=>{generation.current++;};},[]);
  async function deleteVideo(id:string){
   if(busy.current)return;busy.current=true;setLoading(true);setError('');
-  try{const r=await fetch('/api/demo/media/'+id,{method:'DELETE',headers:viewHeaders(workspaceId),signal:AbortSignal.timeout(12000)});const raw=await r.json();if(r.status===401||raw?.error?.code==='SESSION_CHANGED'){onSessionChanged();return;}if(!r.ok)throw new Error('Unavailable');setRemove(null);await load();}
+  try{const r=await fetch('/api/demo/media/'+id,{method:'DELETE',headers:viewHeaders(workspaceId),signal:AbortSignal.timeout(12000)});const raw=await r.json();if(r.status===401||raw?.error?.code==='SESSION_CHANGED'){onSessionChanged();return;}if(raw?.error?.code==='QUEUE_ASSET_BUSY'){setError('Este video tiene trabajos pendientes. Espera a que terminen.');return;}if(!r.ok)throw new Error('Unavailable');setRemove(null);await load();}
   catch{setError('No se pudo confirmar la eliminación. Actualiza la biblioteca.');}
   finally{busy.current=false;setLoading(false);}
  }

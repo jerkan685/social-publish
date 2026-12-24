@@ -1,4 +1,5 @@
 // Node-only same-origin gateway. No client-controlled upstream, redirects or header forwarding.
+import {decodeQueue,decodeQueuePage,decodeQueueEvents} from './queue-contract.ts';
 import {privateReceipt,mediaList,MAX_PRIVATE_BYTES} from './private-media.ts';
 import {decodeIdentity} from './auth-contract.ts';
 import {readFileSync,statSync} from 'node:fs';
@@ -81,7 +82,7 @@ export async function auth(request:Request,action:'session'|'register'|'login'|'
  }catch{return fail('AUTH_UNAVAILABLE',503);}
 }
 const knownErrors:Record<number,string[]>={
- 400:['INVALID_REQUEST','CONSENT_EXPIRED','MEDIA_INVALID'],401:['AUTH_REQUIRED'],403:['FORBIDDEN_HOST'],404:['NOT_FOUND','MEDIA_NOT_FOUND'],409:['IDEMPOTENCY_CONFLICT','SESSION_CHANGED','MEDIA_MISMATCH','MEDIA_BUSY'],413:['PAYLOAD_TOO_LARGE','MEDIA_TOO_LARGE'],415:['UNSUPPORTED_MEDIA_TYPE'],422:['MEDIA_REJECTED'],507:['MEDIA_LIMIT'],503:['CAPACITY_EXCEEDED','STORE_UNAVAILABLE','AUTH_UNAVAILABLE','MEDIA_UNAVAILABLE']
+ 400:['INVALID_REQUEST','CONSENT_EXPIRED','MEDIA_INVALID','QUEUE_INVALID'],401:['AUTH_REQUIRED'],403:['FORBIDDEN_HOST'],404:['NOT_FOUND','MEDIA_NOT_FOUND','QUEUE_NOT_FOUND'],409:['IDEMPOTENCY_CONFLICT','SESSION_CHANGED','MEDIA_MISMATCH','MEDIA_BUSY','QUEUE_UNSAFE_RETRY','QUEUE_ASSET_BUSY','QUEUE_REQUIRED'],413:['PAYLOAD_TOO_LARGE','MEDIA_TOO_LARGE'],415:['UNSUPPORTED_MEDIA_TYPE'],422:['MEDIA_REJECTED'],507:['MEDIA_LIMIT'],503:['CAPACITY_EXCEEDED','STORE_UNAVAILABLE','AUTH_UNAVAILABLE','MEDIA_UNAVAILABLE','QUEUE_UNAVAILABLE']
 };
 async function upstreamResponse(response:Response,kind:'publication'|'history'){
  if(!response.headers.get('content-type')?.startsWith('application/json'))throw new Error('Invalid API type');
@@ -101,7 +102,9 @@ export async function connection(request:Request){
   const check=await fetchApi(config,'/v1/demo/publications?limit=1',{headers});
   if(check.status===401)return fail('AUTH_REQUIRED',401);if(check.status===409)return fail('SESSION_CHANGED',409);if(!check.ok)throw new Error('Unauthorized');decodeHistory(JSON.parse(await boundedText(check.body,MAX_RESPONSE)));
   const mediaMode=process.env.SOCIAL_MEDIA_MODE??'off';if(!['off','local'].includes(mediaMode)||(mediaMode==='local')!==(raw.mediaMode==='private_local')||(mediaMode==='local'&&!authEnabled()))throw new Error('Media configuration mismatch');
-  return json({mode:'connected_demo',connected:true,...(mediaMode==='local'?{mediaMode:'private_local'}:{})});
+  const queueMode=process.env.SOCIAL_QUEUE_MODE??'off';if(!['off','local'].includes(queueMode)||(queueMode==='local')!==(raw.queueMode==='durable_local')||(queueMode==='local'&&mediaMode!=='local'))throw new Error('Queue configuration mismatch');
+  if(queueMode==='local'){const queued=await fetchApi(config,'/v1/demo/queue/publications?limit=1',{headers});if(!queued.ok)throw new Error('Queue unavailable');decodeQueuePage(JSON.parse(await boundedText(queued.body,MAX_RESPONSE)));}
+  return json({mode:'connected_demo',connected:true,...(mediaMode==='local'?{mediaMode:'private_local'}:{}),...(queueMode==='local'?{queueMode:'durable_local'}:{})});
  }catch{return json({mode:'connected_demo',connected:false},503);}
 }
 export async function publications(request:Request,id?:string){
@@ -193,4 +196,31 @@ export async function mediaRequest(request:Request,id?:string){
   if(id){const receipt=privateReceipt(raw);if(receipt.id!==id)throw new Error('Mismatched asset');return json(receipt);}
   return json({mediaMode:'private_local',items:mediaList(raw)});
  }catch{return fail('MEDIA_UNAVAILABLE',503);}
+}
+
+export async function queueRequest(request:Request,id?:string,platform?:string,events=false){
+ if(!trustedBrowser(request))return fail('FORBIDDEN_HOST',403);
+ try{
+  const mode=process.env.SOCIAL_QUEUE_MODE??'off';if(mode==='off')return fail('NOT_FOUND',404);if(mode!=='local'||!authEnabled()||process.env.SOCIAL_MEDIA_MODE!=='local')return fail('QUEUE_UNAVAILABLE',503);
+  const config=gatewayConfig(process.env),headers=sessionHeaders(request);if(!config)return fail('QUEUE_UNAVAILABLE',503);if(!headers['X-Social-Session'])return fail('AUTH_REQUIRED',401);
+  if((id!==undefined&&!isDemoId(id))||(platform!==undefined&&(!id||!['instagram','facebook','tiktok'].includes(platform))))return fail('QUEUE_INVALID',400);
+  let path='/v1/demo/queue/publications'+(id?'/'+id:''),init:RequestInit={headers},kind:'list'|'detail'|'retry'|'events'='detail';
+  const query=new URL(request.url).searchParams;
+  if(request.method==='GET'&&platform===undefined){if(id){if(query.size)return fail('QUEUE_INVALID',400);if(events){path+='/events';kind='events';}}else{
+   if([...query.keys()].some(k=>k!=='limit'&&k!=='cursor')||query.getAll('limit').length>1||query.getAll('cursor').length>1)return fail('QUEUE_INVALID',400);
+   const limit=query.get('limit')??'20',cursor=query.get('cursor');if(!/^([1-9]|[1-4][0-9]|50)$/.test(limit)||(cursor!==null&&!isDemoCursor(cursor)))return fail('QUEUE_INVALID',400);
+   const params=new URLSearchParams({limit});if(cursor)params.set('cursor',cursor);path+='?'+params;kind='list';
+  }}else if(request.method==='POST'&&!query.size){
+   const type=request.headers.get('content-type')??'',encoding=request.headers.get('content-encoding');if(!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(type)||(encoding&&encoding.toLowerCase()!=='identity'))return fail('UNSUPPORTED_MEDIA_TYPE',415);
+   if(id&&platform){path+='/targets/'+platform+'/retry';kind='retry';let body:string;try{body=await boundedText(request.body,1024);const parsed=JSON.parse(body);if(!parsed||typeof parsed!=='object'||Array.isArray(parsed)||Object.keys(parsed).length)return fail('QUEUE_INVALID',400);}catch{return fail('QUEUE_INVALID',400);}init={method:'POST',headers:{...headers,'Content-Type':'application/json'},body:'{}'};}
+   else if(id===undefined&&platform===undefined){const key=request.headers.get('idempotency-key')??'';if(!/^[a-zA-Z0-9_-]{1,100}$/.test(key))return fail('QUEUE_INVALID',400);let body:string;try{body=await boundedText(request.body,MAX_BODY);}catch{return fail('PAYLOAD_TOO_LARGE',413);}try{JSON.parse(body);}catch{return fail('QUEUE_INVALID',400);}init={method:'POST',headers:{...headers,'Content-Type':'application/json','Idempotency-Key':key},body};}
+   else return fail('QUEUE_INVALID',400);
+  }else return fail('QUEUE_INVALID',400);
+  const r=await fetchApi(config,path,init),raw=JSON.parse(await boundedText(r.body,MAX_RESPONSE));
+  if(!r.ok){const code=raw?.error?.code;if(typeof code==='string'&&knownErrors[r.status]?.includes(code))return fail(code,r.status);return fail('QUEUE_UNAVAILABLE',503);}
+  if(kind==='retry')return raw?.ok===true?json({ok:true}):fail('QUEUE_UNAVAILABLE',503);
+  if(kind==='list')return json({simulation:true,queue:true,...decodeQueuePage(raw)});
+  if(kind==='events')return json({simulation:true,queue:true,events:decodeQueueEvents(raw)});
+  const view=decodeQueue(raw);if(id&&view.id!==id)throw new Error('Mismatched queue id');return json(view,request.method==='POST'?202:200);
+ }catch{return fail('QUEUE_UNAVAILABLE',503);}
 }
