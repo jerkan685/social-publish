@@ -1,9 +1,10 @@
 import type { SVGProps } from 'react';
-export type IconName = 'home'|'compose'|'history'|'calendar'|'link'|'help'|'chevron'|'plus'|'upload'|'film'|'check'|'close'|'alert'|'clock'|'refresh'|'play'|'arrow'|'shield'|'globe'|'more'|'image'|'eye'|'menu'|'instagram'|'facebook'|'tiktok'|'sparkles';
+export type IconName = 'home'|'compose'|'history'|'analytics'|'calendar'|'link'|'help'|'chevron'|'plus'|'upload'|'film'|'check'|'close'|'alert'|'clock'|'refresh'|'play'|'arrow'|'shield'|'globe'|'more'|'image'|'eye'|'menu'|'instagram'|'facebook'|'tiktok'|'sparkles';
 const paths: Record<Exclude<IconName,'instagram'|'facebook'|'tiktok'>,React.ReactNode> = {
   home:<><path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></>,
   compose:<><path d="M12 20H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h10M16 3l4 4-8 8-5 1 1-5z"/></>,
   history:<><path d="M3 12a9 9 0 1 0 2.4-6.1L3 9m0-5v5h5m4-3v6l4 2"/></>,
+  analytics:<><path d="M3 20h18M5 16v-5m4 5V7m5 9V4m5 12V2"/></>,
   calendar:<><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></>,
   link:<><path d="m10 13 4-4M8.7 15.3 7 17a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0m2.3.7L15 7a3.5 3.5 0 0 1 5 5l-4 4a3.5 3.5 0 0 1-5 0" transform="translate(1 -1)"/></>,
   help:<><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3c-1 .5-1 1.4-1 2m0 3h.01"/></>,

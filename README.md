@@ -43,7 +43,7 @@ npm run test:all  # dominio, API, web, build, documentación y security prefligh
 npm run test:browser # E2E Chromium; requiere FFmpeg y navegador instalado tras build web
 ```
 
-Para E2E, si no se usa el Chromium administrado por Playwright, configurar `CHROMIUM_PATH` con un ejecutable compatible; ver [comandos y requisitos del frontend](apps/web/README.md). GitHub Actions QA autorizado en este repositorio público: pruebas locales en cada PR a main y push a main, sin credenciales de proveedor ni despliegue. La matriz QA distingue pruebas ejecutadas, simulación y requisitos pendientes. No registrar tokens, medios de clientes ni secretos en el repositorio.
+Para E2E, si no se usa el Chromium administrado por Playwright, configurar `CHROMIUM_PATH` con un ejecutable compatible; ver [comandos y requisitos del frontend](apps/web/README.md). GitHub Actions QA autorizado en este repositorio público: pruebas locales en cada PR (también ramas apiladas) y push a main, sin credenciales de proveedor ni despliegue. La matriz QA distingue pruebas ejecutadas, simulación y requisitos pendientes. No registrar tokens, medios de clientes ni secretos en el repositorio.
 
 ## Arquitectura y decisiones
 
@@ -64,6 +64,7 @@ Para E2E, si no se usa el Chromium administrado por Playwright, configurar `CHRO
 - [QA posterior al PR #1](docs/QA-POST-PR1.md)
 - [Flujo OAuth del panel](docs/OAUTH-UX-FLOW.md)
 - [Onboarding y criterios de cierre del MVP](docs/ONBOARDING-MVP-GATE.md)
+- [Métricas y plan de integraciones de lectura](docs/ANALYTICS.md)
 - [QA del onboarding](docs/QA-ONBOARDING.md)
 - [Auditoría ampliada de Playwright](docs/QA-PLAYWRIGHT-EXPANSION.md)
 - [QA y seguridad de la API local](docs/QA-API-HARDENING.md)

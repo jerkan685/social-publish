@@ -570,3 +570,55 @@ test('unused image optimizer is disabled and app remains available',async()=>{
   assert.equal((await fetch(baseUrl)).status,200);
   assert.equal((await fetch(baseUrl+'/_next/image')).status,404);
 });
+
+// MET-01–06: analytics explicitly separates samples from browser-local simulations.
+test('MET-01 empty analytics never fabricates provider metrics',async()=>{
+ const {page,context,errors}=await newPage(1440,1000);try{
+  await page.getByRole('button',{name:'Métricas',exact:true}).click();await page.getByRole('heading',{name:'Métricas.'}).waitFor();
+  await page.getByText('Sin datos reales conectados',{exact:true}).waitFor();assert.equal(await page.getByTestId('metric-views').count(),0);
+  await page.getByRole('button',{name:'Ver conexiones',exact:true}).click();await page.getByRole('heading',{name:'Cuentas y conexiones.'}).waitFor();assert.deepEqual(errors,[]);
+ }finally{await context.close()}
+});
+test('MET-02 example numbers, platform filters, partial totals and access to daily values',async()=>{
+ const {page,context,errors}=await newPage(1440,1000);try{
+  await page.getByRole('button',{name:'Métricas',exact:true}).click();await page.getByRole('button',{name:'Ver ejemplo de métricas'}).click();
+  await page.getByText('Ejemplo con datos ficticios',{exact:true}).waitFor();assert.equal(await page.getByTestId('metric-views').innerText(),'33.890');
+  await page.getByRole('group',{name:'Filtrar red social'}).getByRole('button',{name:'Facebook'}).click();assert.equal(await page.getByTestId('metric-views').innerText(),'5.230');
+  await page.getByRole('group',{name:'Filtrar red social'}).getByRole('button',{name:'Todas'}).click();await page.getByLabel('Video de ejemplo').selectOption('example-behind-scenes');
+  assert.equal(await page.getByTestId('metric-shares').innerText(),'58');await page.getByText('Parcial · 2/3 redes con dato',{exact:true}).waitFor();
+  await page.getByText('Ver valores diarios',{exact:true}).click();assert.equal(await page.locator('.analytics-data tbody tr').count(),7);assert.deepEqual(errors,[]);
+  if(screenshots)await page.screenshot({path:join(screenshots,'metricas-desktop.png'),fullPage:true});
+ }finally{await context.close()}
+});
+test('MET-03 simulated history links to metrics but never shows fabricated views',async()=>{
+ const {page,context,errors}=await newPage(1440,1000);try{
+  await selectVideo(page);await confirm(page);await page.getByText('Borrador listo (demo)',{exact:true}).waitFor();await page.getByRole('button',{name:'Ver métricas',exact:true}).click();
+  await page.getByText('Sin datos reales conectados',{exact:true}).waitFor();await page.getByText('Borrador demo; no hay publicación real',{exact:true}).waitFor();assert.equal(await page.getByText('Confirmación simulada; sin métricas reales',{exact:true}).count(),2);assert.equal(await page.getByLabel('Reproducciones: sin datos',{exact:true}).count(),3);assert.equal(await page.getByTestId('metric-views').count(),0);assert.deepEqual(errors,[]);
+ }finally{await context.close()}
+});
+test('MET-04 navigation preserves composer draft and sample leaves history untouched',async()=>{
+ const {page,context,errors}=await newPage(768,1024);try{
+  await page.getByLabel('Descripción',{exact:true}).fill('Mi borrador intacto');await page.getByRole('button',{name:'Métricas',exact:true}).click();await page.getByRole('button',{name:'Ver ejemplo de métricas'}).click();
+  assert.equal(await page.evaluate(()=>localStorage.getItem('socialpublish.demo.history.v1')),null);
+  await page.getByRole('button',{name:'Volver a mis publicaciones'}).click();assert.equal(await page.getByTestId('metric-views').count(),0);
+  await page.getByRole('navigation',{name:'Navegación principal'}).getByRole('button',{name:'Nueva publicación',exact:true}).click();assert.equal(await page.getByLabel('Descripción',{exact:true}).inputValue(),'Mi borrador intacto');assert.deepEqual(errors,[]);
+ }finally{await context.close()}
+});
+for(const width of [320,390,768,1440])test(`MET-05 responsive metrics at ${width}px`,async()=>{
+ const {page,context,errors}=await newPage(width,900);try{
+  await page.getByRole('button',{name:'Métricas',exact:true}).click();await page.getByRole('button',{name:'Ver ejemplo de métricas'}).click();await page.getByTestId('metric-views').waitFor();
+  const dimensions=await page.evaluate(()=>({page:document.documentElement.scrollWidth,viewport:window.innerWidth}));assert(dimensions.page<=dimensions.viewport+1,`horizontal overflow ${dimensions.page} > ${dimensions.viewport}`);
+  if(width<=390)await page.waitForFunction(()=>{const svg=document.querySelector('.analytics-chart svg');return svg&&svg.viewBox.baseVal.width<=window.innerWidth});
+  await page.getByRole('group',{name:'Filtrar red social'}).getByRole('button',{name:'TikTok'}).click();assert.equal(await page.getByTestId('metric-views').innerText(),'18.420');assert.deepEqual(errors,[]);
+  if(screenshots&&[390,1440].includes(width)){await page.getByRole('group',{name:'Filtrar red social'}).getByRole('button',{name:'Todas'}).click();await page.screenshot({path:join(screenshots,`metricas-${width}.png`),fullPage:true})}
+ }finally{await context.close()}
+});
+test('MET-06 analytics filters and example never request providers',async()=>{
+ const {page,context,errors}=await newPage(1440,1000);try{const external=[];page.on('request',r=>{if(!r.url().startsWith(baseUrl)&&!r.url().startsWith('blob:'))external.push(r.url())});await page.getByRole('button',{name:'Métricas',exact:true}).click();await page.getByRole('button',{name:'Ver ejemplo de métricas'}).click();await page.getByLabel('Video de ejemplo').selectOption('example-behind-scenes');await page.getByRole('group',{name:'Filtrar red social'}).getByRole('button',{name:'Instagram'}).click();await page.getByText('Ver valores diarios',{exact:true}).click();assert.deepEqual(external,[]);assert.deepEqual(errors,[])}finally{await context.close()}
+});
+test('MET-07 removing local history in another tab clears selected metrics without orphan data',async()=>{
+ const {page,context,errors}=await newPage(1440,1000);try{
+  await selectVideo(page);await confirm(page);await page.getByText('Borrador listo (demo)',{exact:true}).waitFor();const second=await context.newPage();await second.goto(baseUrl);await second.getByRole('button',{name:'Métricas',exact:true}).click();await second.getByLabel('Publicación local').waitFor();
+  await page.getByRole('button',{name:'Limpiar historial'}).click();await page.getByRole('button',{name:'Eliminar',exact:true}).click();await second.getByText('Todavía no hay publicaciones reales',{exact:true}).waitFor();assert.equal(await second.getByLabel('Publicación local').count(),0);assert.equal(await second.getByTestId('metric-views').count(),0);assert.deepEqual(errors,[]);
+ }finally{await context.close()}
+});
