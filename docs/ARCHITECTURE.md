@@ -150,3 +150,5 @@ Ver [medios privados](PRIVATE-MEDIA.md): Next transmite bytes por streaming a un
 ## Cola durable de simulación
 
 La [cola local](QUEUE-DEMO.md) implementa lotes/jobs PostgreSQL, claim con SKIP LOCKED, lease y cercado de resultado, backoff acotado, eventos sanitizados y worker sin salida externa. Conserva la huella de aprobación, no snapshots productivos completos; el worker oficial y la conciliación remota siguen pendientes.
+
+La [fundación durable de TikTok](TIKTOK-OAUTH-CONNECTOR.md) añade una migración separada con estados de una sola vez, credenciales cifradas y claims de refresh/revocación. El módulo no está conectado a HTTP, UI ni publicación real.
