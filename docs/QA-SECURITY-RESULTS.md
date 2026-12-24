@@ -18,7 +18,7 @@ En el repositorio público se habilitaron:
 - Malware alerts para dependencias.
 - Private vulnerability reporting.
 - Secret Protection (sin licencias adicionales) y Push protection.
-- Configuración por defecto de CodeQL para JavaScript/TypeScript, runner estándar, por PR/push a main y semanal. Su primer análisis se inició; habilitado no significa que haya terminado ni que no existan alertas.
+- Configuración por defecto de CodeQL para JavaScript/TypeScript, runner estándar, por PR/push a main y semanal. El primer análisis terminó exitosamente; una revisión de las rutas señaló dos alertas relacionadas con vista previa de files. Consultar [endurecimiento de vista previa](QA-MEDIA-PREVIEW.md); las alertas se verifican por separado contra el candidato y main.
 
 No se habilitaron actualizaciones automáticas de dependencias, auto-merge ni nuevos escáneres de IA de pago. Los logs de CI no contienen credenciales de proveedores; las pruebas usan simulación local de SocialPublish.
 

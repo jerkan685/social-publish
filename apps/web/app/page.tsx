@@ -4,6 +4,7 @@ import { Icon, type IconName } from './icons';
 import { Onboarding } from './onboarding';
 import { ONBOARDING_KEY, newGuide, restoreGuide, advanceGuide, backGuide, skipGuide, reopenGuide, toggleGuideDestination, type GuideState } from '../lib/onboarding';
 import { useLocalHistory } from '../lib/local-history';
+import { createLocalPreviewUrl } from '../lib/media-preview';
 import { PLATFORMS, PLATFORM_INFO, emptyCaptions, validateFile, validateMedia, validateComposer, makeBatch, settleTarget, retryTarget, getBatchState, formatDuration, type Platform, type Media, type Batch, type Scenario, type Target } from '../lib/demo';
 
 type Section = 'compose'|'history'|'accounts';
@@ -104,11 +105,11 @@ export default function SocialPublish() {
     const validation=validateFile(chosen);
     if(validation){setFileError(validation);return;}
     const generation=uploadGeneration.current;
-    const url=URL.createObjectURL(chosen);
-    currentUrl.current=url;setFile(chosen);setVideoUrl(url);setLoadingMedia(true);
-    const v=document.createElement('video');
-    v.preload='metadata';
     try{
+      const url=createLocalPreviewUrl(chosen,window.location.origin);
+      currentUrl.current=url;setFile(chosen);setVideoUrl(url);setLoadingMedia(true);
+      const v=document.createElement('video');
+      v.preload='metadata';
       const nextMedia=await new Promise<Media>((resolve,reject)=>{
         const timer=setTimeout(()=>{cleanup();reject(new Error('El video tardó demasiado en cargar.'));},10000);
         function cleanup(){clearTimeout(timer);v.onloadedmetadata=null;v.onerror=null;v.removeAttribute('src');v.load();}

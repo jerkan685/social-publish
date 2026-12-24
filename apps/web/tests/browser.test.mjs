@@ -537,3 +537,30 @@ test('QA-SEC-02 the dashboard cannot be embedded in an attacker-controlled ifram
   assert.match(message.text(),/frame-ancestors|X-Frame-Options|refused to frame/i);
  }finally{await context.close();}
 });
+test('QA-SEC-03 preview rejects a non-blob URL even if the URL factory is corrupted',async()=>{
+ const {page,context,errors}=await newPage(1280,900);
+ try{
+  await page.evaluate(()=>{URL.createObjectURL=()=> 'javascript:alert(31337)';});
+  await page.getByLabel('Seleccionar archivo de video').setInputFiles(video);
+  await page.getByRole('alert').getByText(/vista previa local segura/).waitFor({timeout:2000});
+  assert.equal(await page.locator('video').count(),0);assert.deepEqual(errors,[]);
+ }finally{await context.close();}
+});
+test('QA-SEC-04 legitimate preview source is a same-origin blob and can be removed',async()=>{
+ const {page,context,errors}=await newPage(1280,900);
+ try{
+  await selectVideo(page);const src=await page.locator('video').getAttribute('src');
+  assert.ok(src?.startsWith('blob:'+baseUrl+'/'));assert.match(src||'',/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i);
+  await page.getByRole('button',{name:'Quitar video'}).click();assert.equal(await page.locator('video').count(),0);assert.deepEqual(errors,[]);
+ }finally{await context.close();}
+});
+test('QA-SEC-05 object URL creation failure gives a safe error without leaking browser exceptions',async()=>{
+ const {page,context,errors}=await newPage(1280,900);
+ try{
+  await page.evaluate(()=>{URL.createObjectURL=()=>{throw new DOMException('INTERNAL_PREVIEW_SENTINEL','SecurityError');};});
+  await page.getByLabel('Seleccionar archivo de video').setInputFiles(video);
+  await page.getByRole('alert').getByText(/vista previa local segura/).waitFor();
+  assert.equal(await page.getByText('INTERNAL_PREVIEW_SENTINEL',{exact:false}).count(),0);
+  assert.equal(await page.locator('video').count(),0);assert.deepEqual(errors,[]);
+ }finally{await context.close();}
+});

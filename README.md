@@ -62,6 +62,7 @@ Para E2E, si no se usa el Chromium administrado por Playwright, configurar `CHRO
 - [Checklist de registro y revisión de TikTok](docs/TIKTOK-REVIEW-CHECKLIST.md)
 - [Seguridad, amenazas y gates](docs/SECURITY-THREAT-MODEL.md)
 - [QA de seguridad](docs/QA-SECURITY-RESULTS.md)
+- [Endurecimiento de vista previa](docs/QA-MEDIA-PREVIEW.md)
 - [Reportar vulnerabilidades de forma privada](SECURITY.md)
 - [Errores, reintentos y reconciliación](docs/ERROR-HANDLING.md)
 - [Procedimientos operativos](docs/OPERATIONS-RUNBOOK.md)
