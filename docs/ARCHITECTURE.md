@@ -98,7 +98,7 @@ PROCESSING → UNCERTAIN (resultado remoto desconocido) → reconciliación / AC
 QUEUED o RETRY_WAIT → CANCELLED antes de efecto externo.
 ACTION_REQUIRED exige renovar autorización/confirmación o un nuevo intento explícito y auditable.
 
-Estado general derivado, no independiente: PUBLISHED_ALL, COMPLETED_WITH_DRAFTS, IN_PROGRESS, PARTIAL, ATTENTION_REQUIRED, FAILED, CANCELLED. El core actual es referencia in-memory; no implementa leases, durable storage, polling ni comprobación externa.
+Estado general derivado, no independiente: PUBLISHED_ALL, COMPLETED_WITH_DRAFTS, IN_PROGRESS, PARTIAL, ATTENTION_REQUIRED, FAILED, CANCELLED. El core actual es referencia in-memory; la API tiene [persistencia demo PostgreSQL](PERSISTENCE-DEMO.md) opcional para resultados e idempotencia, no leases, snapshots productivos, polling ni comprobación externa.
 
 ## 6. API de aplicación prevista
 

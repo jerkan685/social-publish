@@ -15,6 +15,7 @@ export function scanText(text){
 }
 export function isSensitivePath(path){
  const name=path.split('/').at(-1)??'';
+ if(path.split('/').includes('.local-secrets')||name==='demo-db-password')return true;
  if(/^\.env(?:\..+)?$/i.test(name)&&name!=='.env.example')return true;
  return /\.(?:pem|key|p12|pfx|jks|keystore)$/i.test(name)||/^(?:id_rsa|id_ed25519|credentials\.json)$/i.test(name);
 }

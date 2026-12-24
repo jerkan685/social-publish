@@ -37,7 +37,7 @@ services:
       context: .
       dockerfile: infra/docker/api.Dockerfile
       target: runtime
-    # The reference API has no real auth or persistence; do not widen its boundary.
+    # The reference API has no real auth; default is memory-only; do not widen its boundary.
     network_mode: none
     mem_limit: 256m
     tmpfs:

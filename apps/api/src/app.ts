@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import {
   ArgumentsHost, Body, Catch, Controller, ExceptionFilter, Get, Headers, HttpCode,
-  HttpException, Injectable, Module, Param, Post
+  HttpException, Inject, Injectable, Module, OnModuleDestroy, Param, Post, Query
 } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { json } from 'express';
@@ -9,27 +9,27 @@ import type { Request as ExpressRequest, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import { DomainError, type DomainErrorCode } from '../../../packages/domain/src/errors.ts';
 import {
-  DemoStore, runBatch, summarize, platforms,
-  type Batch, type Platform, type Publisher, type Request
+  platforms, type Platform, type Request
 } from '../../../packages/domain/src/publication.ts';
+import {DEMO_WORKSPACE,MemoryPublicationStore,StoreFailure,decodeCursor,type DemoPublicationStore} from './demo-store.ts';
 
-type ApiErrorCode = 'INVALID_REQUEST' | 'IDEMPOTENCY_CONFLICT' | 'NOT_FOUND' | 'CAPACITY_EXCEEDED' | 'PAYLOAD_TOO_LARGE' | 'UNSUPPORTED_MEDIA_TYPE' | 'FORBIDDEN_HOST' | 'CONSENT_EXPIRED' | 'INTERNAL_ERROR';
+type ApiErrorCode = 'INVALID_REQUEST' | 'IDEMPOTENCY_CONFLICT' | 'NOT_FOUND' | 'CAPACITY_EXCEEDED' | 'PAYLOAD_TOO_LARGE' | 'UNSUPPORTED_MEDIA_TYPE' | 'FORBIDDEN_HOST' | 'CONSENT_EXPIRED' | 'STORE_UNAVAILABLE' | 'INTERNAL_ERROR';
 const messages: Record<ApiErrorCode, string> = {
   INVALID_REQUEST: 'Revisá los datos, destinos y consentimiento.',
   IDEMPOTENCY_CONFLICT: 'La misma clave ya identifica otra solicitud.',
   NOT_FOUND: 'No se encontró la publicación.',
-  CAPACITY_EXCEEDED: 'La capacidad de la demo está completa. Reiniciá la demo.',
+  CAPACITY_EXCEEDED: 'La capacidad de la demo está completa.',
   PAYLOAD_TOO_LARGE: 'El cuerpo de solicitud supera el límite.',
   UNSUPPORTED_MEDIA_TYPE: 'Usá JSON UTF-8 sin compresión para esta API local.',
   FORBIDDEN_HOST: 'La API de demostración solo admite acceso local.',
   CONSENT_EXPIRED: 'La confirmación venció. Revisá y confirmá nuevamente.',
+  STORE_UNAVAILABLE: 'El almacenamiento de la demo no está disponible. Intentá nuevamente con la misma clave.',
   INTERNAL_ERROR: 'No pudimos procesar la solicitud.'
 };
 class DemoHttpError extends HttpException {
   constructor(readonly code: ApiErrorCode, status: number) { super(messages[code], status); }
 }
 function invalid(): never { throw new DemoHttpError('INVALID_REQUEST',400); }
-const CONSENT_MAX_AGE_MS=15*60_000;
 function errorForStatus(status:number):ApiErrorCode{
   switch(status){case 404:return 'NOT_FOUND';case 413:return 'PAYLOAD_TOO_LARGE';case 415:return 'UNSUPPORTED_MEDIA_TYPE';default:return status>=400&&status<500?'INVALID_REQUEST':'INTERNAL_ERROR';}
 }
@@ -48,6 +48,7 @@ class SafeFilter implements ExceptionFilter {
     const response=host.switchToHttp().getResponse<Response>();
     let status=500,code:ApiErrorCode='INTERNAL_ERROR';
     if(exception instanceof DemoHttpError){status=exception.getStatus();code=exception.code;}
+    else if(exception instanceof StoreFailure){status=exception.code==='CONSENT_EXPIRED'?400:503;code=exception.code;}
     else if(exception instanceof HttpException){status=exception.getStatus();code=errorForStatus(status);}
     else if(typeof exception==='object'&&exception!==null&&'status' in exception&&
       typeof exception.status==='number'&&[400,413,415].includes(exception.status)){
@@ -79,65 +80,49 @@ function parseRequest(body: unknown): Request {
     seen.add(platform);
     return {platform, accountId: 'sim-'+platform, caption:target.caption, mode:platform==='tiktok'?'draft' as const:'direct' as const, consentedAt};
   });
-  return {workspaceId:'local-demo',mediaId:body.assetId,mediaSha256:body.assetSha256,targets};
+  return {workspaceId:DEMO_WORKSPACE,mediaId:body.assetId,mediaSha256:body.assetSha256,targets};
 }
-const simulated: Publisher = {
-  async submit({deliveryId,target}) { return {kind:target.mode==='draft'?'draft_ready':'published', externalId:'SIMULATED-'+deliveryId}; }
-};
-
+const STORE=Symbol('DEMO_PUBLICATION_STORE');
 @Injectable()
-class DemoService {
-  #store = new DemoStore();
-  #batches = new Map<string,Batch>();
-  #keys = new Set<string>();
-  async create(body: unknown, key: unknown) {
-    if (typeof key !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(key)) invalid();
-    const request = parseRequest(body);
-    // A new simulation needs fresh explicit consent. Replays of the same key and
-    // canonical payload remain idempotent even after the confirmation window expires.
-    if (!this.#keys.has(key)) {
-      if(Date.now()-Date.parse(request.targets[0].consentedAt)>CONSENT_MAX_AGE_MS)throw new DemoHttpError('CONSENT_EXPIRED',400);
-      if(this.#keys.size>=200)throw new DemoHttpError('CAPACITY_EXCEEDED',503);
-    }
-    let batch: Batch;
-    try { batch=this.#store.create(request,key); } catch (error) {
-      // Only known safe classifications cross the HTTP boundary; raw errors never do.
-      if (error instanceof DomainError) {
-        if (error.code==='IDEMPOTENCY_CONFLICT') throw new DemoHttpError('IDEMPOTENCY_CONFLICT',409);
-        const inputErrors: DomainErrorCode[] = ['INVALID_MEDIA_REFERENCE','INVALID_DESTINATIONS','INVALID_DESTINATION','INVALID_CAPTION','INVALID_CONSENT','DUPLICATE_PLATFORM','UNSUPPORTED_MODE','PRIVACY_REQUIRED','INVALID_PRIVACY','INVALID_IDEMPOTENCY_KEY'];
-        if (inputErrors.includes(error.code)) throw new DemoHttpError('INVALID_REQUEST',400);
+class DemoService implements OnModuleDestroy {
+  constructor(@Inject(STORE) private readonly store:DemoPublicationStore){}
+  async create(body:unknown,key:unknown){
+    if(typeof key!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(key))invalid();
+    const request=parseRequest(body);
+    try{return await this.store.create(request,key)}catch(error){
+      if(error instanceof DomainError){
+        if(error.code==='IDEMPOTENCY_CONFLICT')throw new DemoHttpError('IDEMPOTENCY_CONFLICT',409);
+        const inputErrors:DomainErrorCode[]=['INVALID_MEDIA_REFERENCE','INVALID_DESTINATIONS','INVALID_DESTINATION','INVALID_CAPTION','INVALID_CONSENT','DUPLICATE_PLATFORM','UNSUPPORTED_MODE','PRIVACY_REQUIRED','INVALID_PRIVACY','INVALID_IDEMPOTENCY_KEY'];
+        if(inputErrors.includes(error.code))throw new DemoHttpError('INVALID_REQUEST',400);
       }
       throw error;
     }
-    this.#keys.add(key);
-    this.#batches.set(batch.id,batch);
-    await runBatch(batch,{instagram:simulated,facebook:simulated,tiktok:simulated});
-    return this.view(batch);
   }
-  find(id: string) { const batch=this.#batches.get(id); if(!batch) throw new DemoHttpError('NOT_FOUND',404); return this.view(batch); }
-  private view(batch:Batch) {
-    return { simulation: true, id:batch.id, status:summarize(batch), deliveries:batch.deliveries.map(d=>({
-      id:d.id, platform:d.target.platform, mode:d.target.mode, status:d.status, attempts:d.attempts,
-      simulatedRemoteId:d.externalId ?? null, errorCode:d.errorCode ?? null
-    }))};
+  async find(id:string){const view=await this.store.find(DEMO_WORKSPACE,id);if(!view)throw new DemoHttpError('NOT_FOUND',404);return view;}
+  async list(limit:unknown,cursor:unknown){
+    if(limit!==undefined&&(typeof limit!=='string'||!/^([1-9]|[1-4][0-9]|50)$/.test(limit)))invalid();
+    try{return await this.store.list(DEMO_WORKSPACE,limit===undefined?20:Number(limit),decodeCursor(cursor))}catch(e){if(e instanceof DomainError)invalid();throw e;}
   }
+  async health(){await this.store.health();return {status:'ok',mode:'simulation',integrationsEnabled:false};}
+  async onModuleDestroy(){await this.store.close();}
 }
 
 @Controller('v1')
 class DemoController {
   constructor(private readonly service: DemoService) {}
-  @Get('health') health(){ return {status:'ok', mode:'simulation', integrationsEnabled:false}; }
+  @Get('health') health(){return this.service.health();}
   @Post('demo/publications') @HttpCode(200) create(@Body() body:unknown,@Headers('idempotency-key') key:unknown){return this.service.create(body,key);}
+  @Get('demo/publications') list(@Query('limit') limit:unknown,@Query('cursor') cursor:unknown){return this.service.list(limit,cursor);}
   @Get('demo/publications/:id') find(@Param('id') id:string){return this.service.find(id);}
 }
 
-@Module({controllers:[DemoController],providers:[DemoService]})
+@Module({controllers:[DemoController]})
 class AppModule {}
 
-export async function createApplication(){
-  const app=await NestFactory.create(AppModule,{logger:false,bodyParser:false,abortOnError:false});
+export async function createApplication(store:DemoPublicationStore=new MemoryPublicationStore()){
+  const app=await NestFactory.create({module:AppModule,providers:[DemoService,{provide:STORE,useValue:store}]},{logger:false,bodyParser:false,abortOnError:false});
   app.getHttpAdapter().getInstance().disable('x-powered-by');
-  // This development-only API intentionally binds loopback, stores memory-only,
+  // This development-only API intentionally binds loopback, stores only simulation results,
   // uses no social credentials, and accepts no user-defined hosts/account IDs.
   app.use((req:ExpressRequest,res:Response,next:()=>void)=>{
     res.setHeader('X-Request-Id',randomUUID());

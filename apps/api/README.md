@@ -1,6 +1,6 @@
 # SocialPublish API (simulación local)
 
-NestJS + TypeScript. Este proceso **no constituye una API de producción**. Escucha únicamente en 127.0.0.1, no usa OAuth, Postgres, almacenamiento de video ni cuentas de redes. Los identificadores externos empiezan en SIMULATED-; todos los datos se pierden al reiniciar. No exponerlo en Internet.
+NestJS + TypeScript. Este proceso **no constituye una API de producción**. Escucha únicamente en 127.0.0.1, no usa OAuth, almacenamiento de video ni cuentas de redes. Los identificadores externos empiezan en SIMULATED-. El modo memoria sigue siendo el predeterminado; el modo PostgreSQL local conserva los resultados e idempotencia (ver [persistencia demo](../../docs/PERSISTENCE-DEMO.md)). No exponerlo en Internet.
 
 ```shell
 npm ci
@@ -31,4 +31,4 @@ const response = await fetch('http://127.0.0.1:3001/v1/demo/publications', {
 console.log(await response.json());
 ```
 
-Consultar `GET /v1/demo/publications/{id}`. Error estable `{ error: { code, message, requestId } }`, sin contenido del proveedor ni stack trace. Sólo acepta Host local, sin cabeceras Origin ni Sec-Fetch-Site cross-site. Los POST requieren JSON UTF-8 sin compresión (máx. 32 KiB); formatos no soportados devuelven 415. Una confirmación nueva caduca a los 15 minutos en la demo; los replays exactos de una clave ya aceptada siguen siendo idempotentes. Esta ventana no reemplaza consentimiento autenticado de producción. Estas rutas no se conectan al panel todavía; este usa su propia demo local. Próximo paso: reemplazar ambos simuladores por flujo integrado autenticado con contratos, Postgres durable y adaptadores oficiales.
+Consultar `GET /v1/demo/publications/{id}` o `GET /v1/demo/publications?limit=20` para listar resultados de simulación con cursor `nextCursor` (máximo 50, sin captions ni video). Error estable `{ error: { code, message, requestId } }`, sin contenido del proveedor ni stack trace. Sólo acepta Host local, sin cabeceras Origin ni Sec-Fetch-Site cross-site. Los POST requieren JSON UTF-8 sin compresión (máx. 32 KiB); formatos no soportados devuelven 415. Una confirmación nueva caduca a los 15 minutos en la demo; los replays exactos de una clave ya aceptada siguen siendo idempotentes. Esta ventana no reemplaza consentimiento autenticado de producción. Estas rutas no se conectan al panel todavía; este usa su propia demo local. Próximo paso: reemplazar ambos simuladores por flujo integrado autenticado con contratos, Postgres durable productivo y adaptadores oficiales; el resultado de demo ya tiene persistencia opcional probada.

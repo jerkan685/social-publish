@@ -26,6 +26,7 @@ ENV NODE_ENV=production PORT=3001
 COPY --from=production-dependencies /app/apps/api/package.json ./package.json
 COPY --from=production-dependencies /app/apps/api/node_modules ./node_modules
 COPY --from=builder /app/apps/api/dist ./dist
+COPY db/migrations /app/db/migrations
 USER node
 # Intentionally no EXPOSE or port publication: the simulated API binds loopback only.
 CMD ["node", "dist/apps/api/src/main.js"]

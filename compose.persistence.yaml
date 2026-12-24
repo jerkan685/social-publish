@@ -1,0 +1,54 @@
+# Optional LOCAL persistence stack; API still binds inside its own loopback.
+# Run with compose.yaml; requires Compose >=2.24.4 for !reset.
+services:
+  api:
+    network_mode: !reset null
+    networks: [demo_data]
+    environment:
+      SOCIAL_PERSISTENCE: postgres
+      SOCIAL_DB_HOST: db
+      SOCIAL_DB_PORT: '5432'
+      SOCIAL_DB_NAME: socialpublish_demo
+      SOCIAL_DB_USER: social_demo
+      SOCIAL_DB_PASSWORD_FILE: /run/secrets/demo_db_password
+    secrets: [demo_db_password]
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+    environment:
+      POSTGRES_DB: socialpublish_demo
+      POSTGRES_USER: social_demo
+      POSTGRES_PASSWORD_FILE: /run/secrets/demo_db_password
+      POSTGRES_INITDB_ARGS: '--auth-host=scram-sha-256 --auth-local=scram-sha-256'
+    secrets: [demo_db_password]
+    networks: [demo_data]
+    volumes:
+      - demo_db_data:/var/lib/postgresql/data
+    # Official entrypoint initializes the owned volume then drops to postgres.
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=32m,mode=1777
+      - /var/run/postgresql:rw,nosuid,nodev,size=16m,uid=999,gid=999,mode=0775
+    mem_limit: 512m
+    pids_limit: 128
+    stop_grace_period: 30s
+    restart: 'no'
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, social_demo, -d, socialpublish_demo]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 15s
+networks:
+  demo_data:
+    internal: true
+volumes:
+  demo_db_data:
+secrets:
+  demo_db_password:
+    file: ${SOCIAL_DB_SECRET_FILE:-./.local-secrets/demo-db-password}

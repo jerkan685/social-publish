@@ -37,3 +37,5 @@ test('reject write permissions, unpinned action, secret refs and privileged trig
  assert.ok(checkWorkflow(good.replace('persist-credentials: false','persist-credentials: true')).includes('checkout_credentials'));
  assert.ok(checkWorkflow(good.replace('  qa:','  qa:\n    permissions: write-all')).includes('job_permission_override'));
 });
+
+test('local mounted database secret paths must never enter Git',()=>{assert(isSensitivePath('.local-secrets/demo-db-password'));assert(isSensitivePath('infra/.local-secrets/custom'));assert(isSensitivePath('demo-db-password'));assert(!isSensitivePath('db/migrations/001_demo_publications.sql'))});

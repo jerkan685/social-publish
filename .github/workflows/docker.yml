@@ -6,20 +6,24 @@ on:
       - '**/package-lock.json'
       - 'apps/**'
       - 'packages/**'
+      - 'db/**'
       - 'infra/docker/**'
       - '.dockerignore'
       - 'compose*.yaml'
       - 'scripts/docker-smoke.mjs'
+      - 'scripts/docker-postgres-smoke.mjs'
       - '.github/workflows/docker.yml'
   push:
     branches: [main]
     paths:
       - 'apps/**'
       - 'packages/**'
+      - 'db/**'
       - 'infra/docker/**'
       - '.dockerignore'
       - 'compose*.yaml'
       - 'scripts/docker-smoke.mjs'
+      - 'scripts/docker-postgres-smoke.mjs'
       - '.github/workflows/docker.yml'
   workflow_dispatch:
 permissions:
@@ -56,9 +60,22 @@ jobs:
         run: docker compose -f compose.yaml -f compose.dev.yaml up --build -d --wait --wait-timeout 180
       - name: Development smoke tests
         run: node scripts/docker-smoke.mjs --development
+      - name: Stop development containers
+        run: docker compose -f compose.yaml -f compose.dev.yaml down
+      - name: Build and start optional PostgreSQL stack
+        run: |
+          mkdir -m 700 -p .local-secrets
+          openssl rand -hex 32 > .local-secrets/demo-db-password
+          chmod 444 .local-secrets/demo-db-password
+          docker compose -f compose.yaml -f compose.persistence.yaml config --quiet
+          docker compose -f compose.yaml -f compose.persistence.yaml up --build -d --wait --wait-timeout 180
+      - name: PostgreSQL Docker restart smoke
+        run: node scripts/docker-postgres-smoke.mjs
       - name: Show logs on failure
         if: failure()
-        run: docker compose -f compose.yaml logs --no-color --tail=100
+        run: docker compose -f compose.yaml -f compose.persistence.yaml logs --no-color --tail=100 || docker compose -f compose.yaml logs --no-color --tail=100
       - name: Remove test containers
         if: always()
-        run: docker compose -f compose.yaml -f compose.dev.yaml down --remove-orphans
+        run: |
+          docker compose -f compose.yaml -f compose.persistence.yaml down -v --remove-orphans || docker compose -f compose.yaml -f compose.dev.yaml down --remove-orphans
+          rm -f .local-secrets/demo-db-password

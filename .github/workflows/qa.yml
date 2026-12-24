@@ -49,3 +49,41 @@ jobs:
         run: npm exec -- playwright install --with-deps chromium
       - name: Browser QA (local simulation only)
         run: npm run test:browser
+
+  postgres-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+        env:
+          POSTGRES_DB: socialpublish_test
+          POSTGRES_USER: sp_test
+          # Synthetic disposable runner credential, not an application secret.
+          POSTGRES_PASSWORD: ci-disposable-only
+        ports: ['5432/tcp']
+        options: >-
+          --health-cmd "pg_isready -U sp_test -d socialpublish_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Set up Node.js 24
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - name: Install API locked dependencies
+        run: npm ci --prefix apps/api
+      - name: PostgreSQL real integration tests
+        env:
+          SOCIAL_TEST_DB_NAME: socialpublish_test
+          SOCIAL_TEST_DB_USER: sp_test
+          SOCIAL_TEST_DB_PORT: ${{ job.services.postgres.ports[5432] }}
+          SOCIAL_TEST_DB_PASSWORD_FILE: /tmp/socialpublish-ci-db-password
+        run: |
+          umask 077
+          printf '%s' 'ci-disposable-only' > "$SOCIAL_TEST_DB_PASSWORD_FILE"
+          trap 'rm -f "$SOCIAL_TEST_DB_PASSWORD_FILE"' EXIT
+          npm run test:postgres

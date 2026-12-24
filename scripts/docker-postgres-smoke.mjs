@@ -1,0 +1,25 @@
+// Optional persistence stack: real DB + real API containers, no provider requests.
+import assert from 'node:assert/strict';import {execFileSync} from 'node:child_process';
+const args=['compose','-f','compose.yaml','-f','compose.persistence.yaml'];
+const docker=(...a)=>execFileSync('docker',a,{encoding:'utf8',timeout:120_000}).trim();
+const compose=(...a)=>docker(...args,...a);
+const inspect=name=>JSON.parse(docker('inspect',compose('ps','-q',name)))[0];
+const run=(code)=>compose('exec','-T','api','node','-e',code);
+let checks=0;const check=(name,fn)=>{fn();checks++;console.log('PASS '+name)};
+const api=inspect('api'),db=inspect('db');
+check('API and PostgreSQL are healthy',()=>{assert.equal(api.State.Health.Status,'healthy');assert.equal(db.State.Health.Status,'healthy')});
+check('no API or DB published ports',()=>{assert.equal(Object.keys(api.HostConfig.PortBindings??{}).length,0);assert.equal(Object.keys(db.HostConfig.PortBindings??{}).length,0)});
+check('only private data network for API/DB, web not connected to it',()=>{const networks=Object.keys(api.NetworkSettings.Networks);assert.equal(networks.length,1);assert.deepEqual(Object.keys(db.NetworkSettings.Networks),networks);assert(!Object.keys(inspect('web').NetworkSettings.Networks).includes(networks[0]));assert.equal(JSON.parse(docker('network','inspect',networks[0]))[0].Internal,true)});
+check('DB steady-state process not root',()=>{const uid=compose('exec','-T','db','sh','-c',"awk '/^Uid:/ {print $2}' /proc/1/status");assert.match(uid,/^[1-9]\d*$/)});
+check('DB read-only rootfs, no-new-privileges and durable named volume',()=>{assert.equal(db.HostConfig.ReadonlyRootfs,true);assert(db.HostConfig.SecurityOpt.some(opt=>opt.startsWith('no-new-privileges')));assert(db.Mounts.some(m=>m.Type==='volume'&&m.Destination==='/var/lib/postgresql/data'))});
+const body={assetId:'docker-smoke',assetSha256:'d'.repeat(64),confirmed:true,consentedAt:new Date().toISOString(),targets:[{platform:'instagram',caption:'smoke'},{platform:'tiktok',caption:'smoke'}]};const key='smoke-'+crypto.randomUUID();
+const submit=`fetch('http://127.0.0.1:3001/v1/demo/publications',{method:'POST',headers:{'content-type':'application/json','idempotency-key':${JSON.stringify(key)}},body:${JSON.stringify(JSON.stringify(body))}}).then(async r=>{if(!r.ok)process.exit(1);console.log(JSON.stringify(await r.json()))}).catch(()=>process.exit(1))`;
+const first=JSON.parse(run(submit));check('database-backed simulated response; TikTok draft not public',()=>{assert.equal(first.simulation,true);assert.equal(first.status,'completed_with_drafts');assert.equal(first.deliveries.find(d=>d.platform==='tiktok').status,'draft_ready')});
+const get=`fetch('http://127.0.0.1:3001/v1/demo/publications/'+${JSON.stringify(first.id)}).then(async r=>{if(!r.ok)process.exit(1);console.log(JSON.stringify(await r.json()))}).catch(()=>process.exit(1))`;
+compose('restart','api');compose('up','-d','--wait','--wait-timeout','120');
+check('exact replay and read survive API container restart',()=>{assert.deepEqual(JSON.parse(run(get)),first);assert.deepEqual(JSON.parse(run(submit)),first)});
+compose('restart','db');compose('up','-d','--wait','--wait-timeout','120');
+check('result survives PostgreSQL container restart and reconnect',()=>{assert.deepEqual(JSON.parse(run(get)),first);assert.deepEqual(JSON.parse(run(submit)),first)});
+const history=JSON.parse(run("fetch('http://127.0.0.1:3001/v1/demo/publications?limit=20').then(async r=>{if(!r.ok)process.exit(1);console.log(JSON.stringify(await r.json()))}).catch(()=>process.exit(1))"));
+check('bounded history can recover the persisted publication after restarts',()=>assert(history.items.some(item=>item.publication.id===first.id&&item.publication.simulation===true)));
+console.log(`PostgreSQL Docker smoke: ${checks}/${checks} PASS. No provider calls.`);

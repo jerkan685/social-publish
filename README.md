@@ -2,7 +2,7 @@
 
 Gestiona un mismo video para Instagram Reels, Facebook Reels y TikTok desde un panel. Cada destino conserva su propio texto, consentimiento, configuración y resultado.
 
-**Estado: prototipo funcional en simulación local.** El panel Next.js, la API NestJS y el dominio prueban partes del flujo con datos ficticios; aún no están unidos en un flujo productivo. No hay OAuth, Postgres persistente ni envíos reales. TikTok se maneja como borrador en la demo; el Direct Post público requiere elegibilidad y auditoría de TikTok.
+**Estado: prototipo funcional en simulación local.** El panel Next.js, la API NestJS y el dominio prueban partes del flujo con datos ficticios; aún no están unidos en un flujo productivo. No hay OAuth ni envíos reales; el API tiene persistencia PostgreSQL opcional para resultados de simulación, no para datos productivos. TikTok se maneja como borrador en la demo; el Direct Post público requiere elegibilidad y auditoría de TikTok.
 
 ## Empezar
 
@@ -48,7 +48,7 @@ Para E2E, si no se usa el Chromium administrado por Playwright, configurar `CHRO
 ## Arquitectura y decisiones
 
 - Monorepo TypeScript, front Next.js/React, API NestJS y worker independiente.
-- PostgreSQL como fuente de verdad y cola transaccional inicial (pendiente implementar); almacenamiento de objetos S3 compatible, FFmpeg aislado.
+- PostgreSQL de demo opcional para resultados e idempotencia; modelo de datos/cola transaccional de producción pendiente; almacenamiento de objetos S3 compatible, FFmpeg aislado.
 - Integraciones oficiales con adaptadores desacoplados. No automatizar navegadores ni simular publicación real. 
 - Instagram, Facebook y TikTok reciben tareas independientes, sin prometer publicación atómica ni exactamente una vez fuera de nuestro sistema.
 - TikTok Direct Post público depende de auditoría y elegibilidad; hasta entonces, borrador autorizado o exportación manual.
@@ -57,6 +57,7 @@ Para E2E, si no se usa el Chromium administrado por Playwright, configurar `CHRO
 
 - [Plan maestro y backlog](docs/MASTER-PLAN.md)
 - [Arquitectura](docs/ARCHITECTURE.md)
+- [Persistencia PostgreSQL local](docs/PERSISTENCE-DEMO.md)
 - [Estado de implementación y límites](docs/IMPLEMENTATION-STATUS.md)
 - [Integraciones y limitaciones oficiales](docs/PLATFORM-APIS.md)
 - [Plan QA y casos de prueba](docs/QA-TEST-PLAN.md)
@@ -79,4 +80,4 @@ Para E2E, si no se usa el Chromium administrado por Playwright, configurar `CHRO
 - [Roadmap inicial](docs/ROADMAP.md)
 - [AGENTS.md / skills](AGENTS.md)
 
-Próxima fase: persistencia transaccional, cuentas y OAuth, unir panel/API, y probar adaptadores reales con cuentas de prueba autorizadas. La aprobación de publicación externa se obtiene antes de cualquier prueba que produzca efectos reales.
+Próxima fase: persistencia transaccional de producción, cuentas y OAuth, unir panel/API, y probar adaptadores reales con cuentas de prueba autorizadas. La aprobación de publicación externa se obtiene antes de cualquier prueba que produzca efectos reales.
