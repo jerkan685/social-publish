@@ -5,6 +5,8 @@ const docker=(...a)=>execFileSync('docker',a,{encoding:'utf8',timeout:180_000}).
 const compose=(...a)=>docker(...args,...a);
 const inspect=name=>JSON.parse(docker('inspect',compose('ps','-q',name)))[0];
 const base='http://127.0.0.1:'+(process.env.SOCIAL_WEB_PORT??'3000');
+// Avoid reusing a socket opened before Docker restarts a listener.
+const http=(path,init={})=>fetch(base+path,{...init,headers:{...init.headers,Connection:'close'}});
 let checks=0;const check=async(name,fn)=>{await fn();checks++;console.log('PASS '+name);};
 const api=inspect('api'),db=inspect('db'),web=inspect('web');
 const networks=o=>Object.keys(o.NetworkSettings.Networks);
@@ -20,13 +22,14 @@ await check('least privilege secrets: API key web/API only; database password AP
 await check('internal API cannot be called by an untrusted service without key',()=>{
  const output=compose('exec','-T','web','node','-e',"fetch('http://api:3001/v1/demo/publications').then(r=>console.log(r.status)).catch(()=>process.exit(1))");assert.equal(output,'403');
 });
-await check('connection through Next confirms authenticated backend',async()=>{const r=await fetch(base+'/api/demo/connection');assert.equal(r.status,200);assert.deepEqual(await r.json(),{mode:'connected_demo',connected:true});});
+await check('connection through Next confirms authenticated backend',async()=>{const r=await http('/api/demo/connection');assert.equal(r.status,200);assert.deepEqual(await r.json(),{mode:'connected_demo',connected:true});});
 const body={assetId:'docker-connected-smoke',assetSha256:'c'.repeat(64),confirmed:true,consentedAt:new Date().toISOString(),targets:[{platform:'instagram',caption:'Synthetic connected fixture'},{platform:'facebook',caption:'Synthetic connected fixture'},{platform:'tiktok',caption:'Synthetic connected fixture'}]};const key='smoke-'+crypto.randomUUID();
-const submit=()=>fetch(base+'/api/demo/publications',{method:'POST',headers:{'content-type':'application/json',origin:base,'idempotency-key':key},body:JSON.stringify(body)});
+const submit=()=>http('/api/demo/publications',{method:'POST',headers:{'content-type':'application/json',origin:base,'idempotency-key':key},body:JSON.stringify(body)});
 let first;
 await check('same-origin composer saves independent simulated outcomes',async()=>{const r=await submit();assert.equal(r.status,200);first=await r.json();assert(first.simulation);assert.equal(first.deliveries.length,3);assert.equal(first.deliveries.find(d=>d.platform==='tiktok').status,'draft_ready');assert(!JSON.stringify(first).includes(body.targets[0].caption));});
-await check('cross-origin write and read refused',async()=>{const r=await fetch(base+'/api/demo/publications',{method:'POST',headers:{'content-type':'application/json',origin:'http://evil.example','idempotency-key':'cross-origin'},body:JSON.stringify(body)});assert.equal(r.status,403);assert.equal((await fetch(base+'/api/demo/publications',{headers:{origin:'http://evil.example'}})).status,403);});
-await check('server history and detail match saved response',async()=>{const p=await (await fetch(base+'/api/demo/publications?limit=50')).json();assert(p.items.some(i=>i.publication.id===first.id));assert.deepEqual(await (await fetch(base+'/api/demo/publications/'+first.id)).json(),first);});
-compose('restart','web','api','db');compose('up','-d','--wait','--wait-timeout','180');
-await check('same result and exact idempotency after web/API/PostgreSQL restart',async()=>{assert.deepEqual(await (await submit()).json(),first);const p=await (await fetch(base+'/api/demo/publications?limit=50')).json();assert.equal(p.items.filter(i=>i.publication.id===first.id).length,1);});
+await check('cross-origin write and read refused',async()=>{const r=await http('/api/demo/publications',{method:'POST',headers:{'content-type':'application/json',origin:'http://evil.example','idempotency-key':'cross-origin'},body:JSON.stringify(body)});assert.equal(r.status,403);assert.equal((await http('/api/demo/publications',{headers:{origin:'http://evil.example'}})).status,403);});
+await check('server history and detail match saved response',async()=>{const p=await (await http('/api/demo/publications?limit=50')).json();assert(p.items.some(i=>i.publication.id===first.id));assert.deepEqual(await (await http('/api/demo/publications/'+first.id)).json(),first);});
+// Stop dependents before restarting the database, then start in Compose health order.
+compose('stop','web','api');compose('restart','db');compose('up','-d','--wait','--wait-timeout','180');
+await check('same result and exact idempotency after web/API/PostgreSQL restart',async()=>{assert.deepEqual(await (await submit()).json(),first);const p=await (await http('/api/demo/publications?limit=50')).json();assert.equal(p.items.filter(i=>i.publication.id===first.id).length,1);});
 console.log(`Connected Docker smoke: ${checks}/${checks} PASS. No provider calls.`);
