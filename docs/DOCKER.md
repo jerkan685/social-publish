@@ -17,7 +17,11 @@ Abrir `http://127.0.0.1:3000` (o configurar `SOCIAL_WEB_PORT` con un puerto libr
 docker compose exec -T api node -e "fetch('http://127.0.0.1:3001/v1/health').then(r=>r.json()).then(console.log)"
 ```
 
-Este es un runtime de producción de las **apps de demostración**, no un despliegue productivo del servicio. El frontend sigue simulando localmente, sin conexión al API; el API no tiene autenticación real, DB ni red externa y solamente admite loopback. No se publica su puerto. Un cliente externo no debe conectarse a este API antes de implementar las barreras de autenticación y aislamiento.
+Este es un runtime de producción de las **apps de demostración**, no un despliegue productivo del servicio. El frontend sigue simulando localmente, sin conexión al API; el API no tiene autenticación real y en la configuración base es memoria sin red externa; solamente admite loopback. Existe un override aislado de [persistencia local](PERSISTENCE-DEMO.md), sin exponer la base. No se publica su puerto. Un cliente externo no debe conectarse a este API antes de implementar las barreras de autenticación y aislamiento.
+
+## Persistencia opcional
+
+Usar [el override PostgreSQL](PERSISTENCE-DEMO.md) con Compose >=2.24.4, secreto local y volumen privado. No requiere publicar puertos de API ni DB.
 
 ## Desarrollo con watch
 
@@ -39,11 +43,11 @@ docker compose -f compose.yaml -f compose.dev.yaml down
 
 ## Decisiones y límites de seguridad
 
-- Dockerfiles multistage, imagen oficial Node 24 Debian slim fijada por digest; se actualiza intencionalmente con revisión y QA. Caché de npm BuildKit y lockfiles con `npm ci`. No se instala FFmpeg, base de datos ni storage artificialmente mientras no haya un worker real que los use.
+- Dockerfiles multistage, imagen oficial Node 24 Debian slim fijada por digest; se actualiza intencionalmente con revisión y QA. Caché de npm BuildKit y lockfiles con `npm ci`. No se instala FFmpeg ni storage artificialmente mientras no haya un worker real que los use. PostgreSQL solo se incluye en el override que realmente persiste resultados de demo.
 - Web genera el runtime trazado de Next (`standalone`) con archivos estáticos. API compila fuentes y solo copia dependencias productivas y `dist`, no pruebas, fuentes TypeScript, compiladores ni caché de npm. No se usan registros externos de publicación de imágenes.
-- Usuario `node` UID 1000, rootfs de solo lectura en runtime, tmpfs acotados, sin capacidades Linux, sin elevación de privilegios, límites de memoria/procesos y logs rotados. La API usa `network_mode: none`; el único puerto publicado pertenece a web y está ligado a 127.0.0.1.
+- Usuario `node` UID 1000, rootfs de solo lectura en runtime, tmpfs acotados, sin capacidades Linux, sin elevación de privilegios, límites de memoria/procesos y logs rotados. La API usa `network_mode: none` por defecto; el override de persistencia la conecta únicamente a una red interna junto a PostgreSQL; el único puerto publicado pertenece a web y está ligado a 127.0.0.1.
 - El contexto de build es una lista explícita de fuentes; excluye `.env`, credenciales, llaves, historial Git, binarios multimedia, dependencias locales y outputs. No pasar secretos como `ARG`, incorporarlos al Dockerfile ni usar variables `NEXT_PUBLIC_` para valores privados. Al incorporar servicios reales usar secretos montados o gestor externo, TLS, autenticación, límites y red privada.
-- Las bases de datos, cola durable, almacenamiento S3 y worker previstos en [arquitectura](ARCHITECTURE.md) se incorporarán junto con su implementación y pruebas de integración. No levantar contenedores vacíos con contraseñas de ejemplo ni simular persistencia.
+- Los datos de producción, cola durable, almacenamiento S3 y worker previstos en [arquitectura](ARCHITECTURE.md) se incorporarán junto con su implementación y pruebas de integración. No levantar contenedores vacíos con contraseñas de ejemplo ni simular persistencia.
 
 ## Evidencia local previa al CI
 

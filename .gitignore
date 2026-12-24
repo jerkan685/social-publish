@@ -16,3 +16,6 @@ out/
 playwright-report/
 test-results/
 .npm/
+
+.local-secrets/
+demo-db-password
