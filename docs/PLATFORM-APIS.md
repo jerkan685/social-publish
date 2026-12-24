@@ -1,0 +1,48 @@
+# Integraciones oficiales — investigación inicial 2026-12-24
+
+Las APIs y los términos cambian. Revalidar cada endpoint, versión, permiso y requisitos de formato con una app de prueba antes de activar el adaptador real.
+
+## Instagram Reels
+
+Instagram profesional (Business/Creator). Opción recomendada: Instagram API con Instagram Login, con autorización propia y permisos de publicación correspondientes. Meta también ofrece variante con Facebook Login para cuentas asociadas a una Page; no mezclar tokens/scopes/hosts entre variantes. Confirmar elegibilidad de la cuenta y permisos de publicación en App Review.
+
+Flujo: obtener/refresh autorización; crear contenedor REELS con URL temporal de video y caption; persistir ID; consultar status hasta que esté listo; invocar media_publish; persistir el resultado y verificar publicación antes de declararla exitosa. TTL del contenedor y cuotas se leen/validan con la versión real del API. Si media_publish sufre timeout ambiguo, reconciliar sin crear otra publicación.
+
+Documentación oficial:
+- https://developers.facebook.com/docs/instagram/platform/instagram-api/changelog/
+- https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/content-publishing/
+
+## Facebook Reels
+
+Destinos: Páginas administradas, no perfiles personales arbitrarios. Obtener autorización y token de Page con permisos de creación y acceso necesarios; verificar tareas de usuario, alcance efectivo y App Review.
+
+Flujo Page /video_reels: START para crear sesión; cargar video con URL o archivo según mecanismo oficial; FINISH con configuración permitida. Guardar identificador y consultar estado del video hasta confirmación. No interpretar recepción de bytes como publicado. Validar cambios de versión/configuración antes del primer envío.
+
+Documentación oficial:
+- https://developers.facebook.com/docs/graph-api/reference/page/video_reels/
+- https://developers.facebook.com/docs/graph-api/reference/page/videos/
+
+## TikTok
+
+Hay dos productos del Content Posting API:
+- Direct Post: alcance video.publish, consulta creator_info inmediatamente antes de confirmación; mostrar display name, privacidad permitida sin asumir elección, interacciones, duración máxima y disclosures. Consentimiento explícito antes de enviar. Iniciar con /v2/post/publish/video/init/, guardar publish_id, transferir por FILE_UPLOAD o PULL_FROM_URL desde dominio/prefijo verificado, consultar status/fetch o webhooks registrados.
+- Upload/draft: alcance video.upload; el usuario completa el post en TikTok. Reportar borrador listo, no publicación pública.
+
+**Restricción de negocio crítica:** TikTok exige auditoría para publicación pública vía Direct Post; los clientes sin auditoría tienen restricciones de visibilidad privada. Sus Content Sharing Guidelines descartan herramientas internas para subir al conjunto de cuentas que administra el propietario o su equipo. El producto debe ser una experiencia legítima destinada a creadores externos, con control del creador y cumplimiento de las guías, si desea optar a auditoría. No se garantiza aprobación. Si el caso real es exclusivamente interno y no cumple el acceso por API, ofrecer exportación/manual, nunca Selenium, cookies de sesión o endpoints privados. Incluso los borradores requieren autorización y acceso al producto correspondiente.
+
+No establecer privacidad automáticamente ni añadir marca/agua promocional al contenido enviado. Respetar cuotas de posting y uploads, flags comerciales y cambios de cuenta. No ocultar a usuarios que un borrador exige terminar en TikTok.
+
+Documentación oficial:
+- https://developers.tiktok.com/docs/en/content-posting-api-overview
+- https://developers.tiktok.com/docs/en/content-posting-api-get-started
+- https://developers.tiktok.com/docs/en/content-posting-api-reference-query-creator-info
+- https://developers.tiktok.com/docs/en/content-posting-api-reference-direct-post
+- https://developers.tiktok.com/docs/en/content-sharing-guidelines
+
+## Perfil de medios inicial
+
+Exportación conservadora seleccionada por producto: MP4 H.264 + AAC, vertical 9:16, 1080×1920 a 30 fps cuando el original lo permite, sin ampliar/cortar a la fuerza; evitar marcas de agua promocionales. Duración y bitrate máximos son valores de proveedor y cuenta, no constantes universales. FFprobe determina características; preflight rechaza o solicita adaptación explícita según el destino. El original se conserva. No recuperar ni incorporar música de terceros sin derechos.
+
+## Validación real
+
+Cada conector necesita una cuenta de prueba autorizada, credenciales de un App ID del propietario, permisos/revisión requeridos y video propio aprobado para el ensayo. Ningún conector real fue probado aún. No meter secretos en GitHub. Antes de habilitar publicaciones externas, validar cada ruta con sandbox/permisos de prueba y capturar IDs/estados sin datos sensibles.
