@@ -94,3 +94,16 @@ body{margin:0;min-height:100vh}button,input,textarea,select{font:inherit}button,
 .connection-banner{display:flex;align-items:center;gap:8px;margin:0 0 16px;padding:10px 14px;border:1px solid #d8e2de;border-radius:10px;color:#235b45;background:#eff8f3;font-size:13px}
 .connection-banner svg{width:16px;height:16px;flex:none}
 .server-publication-id{font-size:12px;overflow-wrap:anywhere}
+
+.auth-screen{min-height:100dvh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at top left,#ede9ff,#f6f7fb 65%)}
+.auth-panel{width:min(100%,460px);padding:32px;border:1px solid var(--border);background:white;box-shadow:0 24px 64px #35266b1a;border-radius:24px}
+.auth-brand{display:flex;align-items:center;gap:10px;margin-bottom:30px;font-size:22px}.auth-brand .brand-mark{display:grid;place-items:center;color:#fff}
+.auth-panel h1{font-size:30px;line-height:1.15;letter-spacing:-1px;margin:12px 0}.auth-panel h1 span{color:#7a62e2}
+.auth-panel>p{font-size:14px;color:var(--muted);margin-bottom:24px}.auth-panel form{display:grid;gap:10px}
+.auth-panel form label{font-size:13px;font-weight:650}.auth-panel input{border:1px solid #d5d7e2;padding:12px;border-radius:10px;min-width:0;outline-offset:2px}
+.auth-panel form small{font-size:11px;color:var(--muted)}.auth-panel form .primary-button{margin-top:8px}
+.auth-panel .inline-info{margin-top:22px}.auth-panel .error-box{margin-top:12px}
+.auth-guide-exit{display:flex;justify-content:flex-end;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 22px;background:white;font-size:12px}
+.auth-session-warning{position:fixed;top:4px;left:50%;transform:translateX(-50%);z-index:99;background:#fff5e1;padding:10px;border:1px solid #dba357;border-radius:10px;max-width:90vw}
+.auth-logout{font-size:11px;white-space:nowrap}.profile strong{overflow:hidden;text-overflow:ellipsis;max-width:126px;white-space:nowrap;display:block}
+@media(max-width:650px){.auth-panel{padding:23px}.auth-logout{padding:6px 8px}.topbar-right:has(.auth-logout) .demo-tag{display:none}}

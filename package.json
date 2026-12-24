@@ -20,6 +20,8 @@
     "test:browser": "npm --prefix apps/web run test:browser",
     "test:security": "node --test scripts/security-check.test.mjs && node scripts/security-check.mjs",
     "test:postgres": "npm --prefix apps/api run test:postgres",
-    "test:connected": "npm --prefix apps/web run test:connected"
+    "test:connected": "npm --prefix apps/web run test:connected",
+    "test:auth:postgres": "npm --prefix apps/api run test:auth:postgres",
+    "test:auth:browser": "npm --prefix apps/web run test:auth:browser"
   }
 }
