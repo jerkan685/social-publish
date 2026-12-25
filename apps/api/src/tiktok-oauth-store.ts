@@ -18,7 +18,7 @@ export class DurableOAuthError extends Error{constructor(readonly code:'busy'|'u
 export class TikTokOAuthStore{
  readonly #configurationHash:string;
  constructor(private readonly pool:Pool,private readonly vault:ProviderCredentialVault,private readonly client:TikTokOAuthClient){
-  const params=client.authorization('0'.repeat(64)).searchParams,redirect=params.get('redirect_uri'),key=params.get('client_key');if(!redirect||!key)throw new DurableOAuthError('unavailable');this.#configurationHash=hash(JSON.stringify([key,redirect]));pool.on('error',()=>{});
+  this.#configurationHash=client.configurationFingerprint();pool.on('error',()=>{});
  }
  private async tx<T>(work:(c:PoolClient)=>Promise<T>):Promise<T>{
   let c:PoolClient|undefined,discard=false;
