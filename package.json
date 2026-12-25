@@ -29,6 +29,8 @@
     "test:media:browser": "npm --prefix apps/web run test:media:browser",
     "test:queue:postgres": "npm --prefix apps/api run test:queue:postgres",
     "test:queue:browser": "npm --prefix apps/web run test:queue:browser",
-    "test:tiktok:postgres": "npm --prefix apps/api run test:tiktok:postgres"
+    "test:tiktok:postgres": "npm --prefix apps/api run test:tiktok:postgres",
+    "test:tiktok:https": "npm --prefix apps/api run test:tiktok:https",
+    "test:tiktok:https:browser": "npm --prefix apps/web run test:tiktok:https:browser"
   }
 }

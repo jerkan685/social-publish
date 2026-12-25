@@ -112,7 +112,7 @@ jobs:
           printf '%s' 'ci-disposable-only' > "$SOCIAL_TEST_DB_PASSWORD_FILE"
           trap 'rm -f "$SOCIAL_TEST_DB_PASSWORD_FILE"' EXIT
           cd apps/api
-          node --input-type=module -e "import {Client} from 'pg'; import {readFileSync} from 'node:fs'; const c=new Client({host:'127.0.0.1',port:Number(process.env.SOCIAL_TEST_DB_PORT),database:'postgres',user:process.env.SOCIAL_TEST_DB_USER,password:readFileSync(process.env.SOCIAL_TEST_DB_PASSWORD_FILE,'utf8')}); await c.connect(); await c.query('CREATE DATABASE socialpublish_auth_test'); await c.query('CREATE DATABASE socialpublish_oauth_test'); await c.query('CREATE DATABASE socialpublish_media_test'); await c.query('CREATE DATABASE socialpublish_queue_test'); await c.query('CREATE DATABASE socialpublish_tiktok_test'); await c.end();"
+          node --input-type=module -e "import {Client} from 'pg'; import {readFileSync} from 'node:fs'; const c=new Client({host:'127.0.0.1',port:Number(process.env.SOCIAL_TEST_DB_PORT),database:'postgres',user:process.env.SOCIAL_TEST_DB_USER,password:readFileSync(process.env.SOCIAL_TEST_DB_PASSWORD_FILE,'utf8')}); await c.connect(); await c.query('CREATE DATABASE socialpublish_auth_test'); await c.query('CREATE DATABASE socialpublish_oauth_test'); await c.query('CREATE DATABASE socialpublish_media_test'); await c.query('CREATE DATABASE socialpublish_queue_test'); await c.query('CREATE DATABASE socialpublish_tiktok_test'); await c.query('CREATE DATABASE socialpublish_tiktok_https_test'); await c.query('CREATE DATABASE socialpublish_tiktok_https_browser_test'); await c.end();"
           cd ../..
           npm run test:auth:postgres
           SOCIAL_DB_HOST=127.0.0.1 SOCIAL_DB_PORT="$SOCIAL_TEST_DB_PORT" SOCIAL_DB_NAME=socialpublish_auth_test SOCIAL_DB_USER="$SOCIAL_TEST_DB_USER" SOCIAL_DB_PASSWORD_FILE="$SOCIAL_TEST_DB_PASSWORD_FILE" npm run test:auth:browser
@@ -127,3 +127,6 @@ jobs:
           SOCIAL_DB_HOST=127.0.0.1 SOCIAL_DB_PORT="$SOCIAL_TEST_DB_PORT" SOCIAL_DB_NAME=socialpublish_queue_test SOCIAL_DB_USER="$SOCIAL_TEST_DB_USER" SOCIAL_DB_PASSWORD_FILE="$SOCIAL_TEST_DB_PASSWORD_FILE" npm run test:queue:browser
 
           SOCIAL_TIKTOK_TEST_DB_NAME=socialpublish_tiktok_test npm run test:tiktok:postgres
+
+          SOCIAL_TIKTOK_HTTPS_TEST_DB_NAME=socialpublish_tiktok_https_test npm run test:tiktok:https
+          SOCIAL_TIKTOK_HTTPS_BROWSER_DB_NAME=socialpublish_tiktok_https_browser_test npm run test:tiktok:https:browser

@@ -223,7 +223,7 @@ La interfaz usa navegación responsive y las opciones se adaptan a la pantalla. 
 
 ## Conectar redes: requisitos reales
 
-**Avance TikTok:** el [conector OAuth de servidor](docs/TIKTOK-OAUTH-CONNECTOR.md) ya prepara intercambio, renovación, revocación y cifrado versionado. Está desactivado; incluye persistencia cifrada, estados durables y renovación/revocación con fencing, pero aún requiere callback HTTPS, sesión productiva y revisión/credenciales reales. Las pruebas usan solo fixtures.
+**Avance TikTok:** el [conector OAuth de servidor](docs/TIKTOK-OAUTH-CONNECTOR.md) ya prepara intercambio, renovación, revocación y cifrado versionado. Está desactivado; incluye persistencia cifrada, estados durables y renovación/revocación con fencing, y callback HTTPS probado con Chromium; aún requiere montaje ante un dominio TLS real, emisor de sesión productivo y revisión/credenciales reales. Las pruebas usan solo fixtures.
 
 ### Instagram Reels
 

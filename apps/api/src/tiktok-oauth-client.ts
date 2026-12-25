@@ -58,6 +58,7 @@ export class TikTokOAuthClient {
   if(!Number.isSafeInteger(timeoutMs)||timeoutMs<1||timeoutMs>30_000)throw new TikTokOAuthError('invalid_configuration');
  }
  /** Identity of public app configuration only; never includes a secret, token or authorization URL. */
+ registeredRedirectUri():string{return this.#config.redirectUri;}
  configurationFingerprint():string{
   const {clientKey,redirectUri}=this.#config;
   return createHash('sha256').update(JSON.stringify([clientKey,redirectUri]),'utf8').digest('hex');
