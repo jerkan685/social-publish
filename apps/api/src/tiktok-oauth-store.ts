@@ -114,6 +114,19 @@ export class TikTokOAuthStore{
    return await this.tx(async c=>{await this.scope(c,who,token);const r=await c.query("DELETE FROM sp_provider_tiktok_connections WHERE workspace_id=$1 AND id=$2 AND revision=$3 AND claim_id=$4 AND state='revoking' AND lease_until>clock_timestamp()",[w,acquired.id,acquired.revision,claim]);if(!r.rowCount)throw new DurableOAuthError('stale_claim');return view('disconnected');});
   }catch(e){await this.tx(async c=>{await this.scope(c,who,undefined,false);await c.query("UPDATE sp_provider_tiktok_connections SET state='uncertain',claim_id=NULL,lease_until=NULL,updated_at=clock_timestamp() WHERE workspace_id=$1 AND id=$2 AND revision=$3 AND claim_id=$4 AND state='revoking'",[w,acquired.id,acquired.revision,claim]);}).catch(()=>{});throw e;}
  }
+
+ /** Worker access is limited to the exact workspace/owner/connection/revision approved in the job. */
+ async deliveryCredential(who:Pick<Identity,'userId'|'workspaceId'>,expected?:{id:string;revision:number},session?:string){
+  return this.tx(async c=>{const identity={...who,email:''};await this.scope(c,identity,session,session!==undefined);await this.sweep(c,who.workspaceId);
+   if(await this.flow(c,who.workspaceId))throw new DurableOAuthError('unavailable');
+   const row=await this.row(c,who.workspaceId);const owner=await c.query('SELECT 1 FROM sp_provider_tiktok_connections WHERE workspace_id=$1 AND owner_id=$2',[who.workspaceId,who.userId]);
+   if(!owner.rowCount||!row||row.state!=='active'||row.configuration_hash!==this.#configurationHash||expected&&(row.id!==expected.id||row.revision!==expected.revision))throw new DurableOAuthError('unavailable');
+   const credential=this.vault.open({workspaceId:who.workspaceId,connectionId:row.id,revision:row.revision},row.envelope);
+   if(credential.accessExpiresAt<=row.observed_at.getTime()+30_000)throw new DurableOAuthError('unavailable');
+   return {id:row.id,revision:row.revision,credential};
+  });
+ }
+ async deliveryView(who:Identity,session:string){const r=await this.deliveryCredential(who,undefined,session);return {provider:'tiktok' as const,id:r.id,revision:r.revision,account:r.credential.openId};}
  async close(){await this.pool.end();}
 }
 export async function openTikTokOAuthStore(config:PoolConfig,vault:ProviderCredentialVault,client:TikTokOAuthClient){const store=new TikTokOAuthStore(new Pool({...config,max:4}),vault,client);try{await store.migrate();return store;}catch(e){await store.close().catch(()=>{});throw e;}}

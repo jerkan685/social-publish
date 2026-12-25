@@ -35,3 +35,26 @@ test('actual Next panel over TLS logs in, issues Strict Secure cookie, shows iso
  await page.getByRole('link',{name:'Conectar TikTok'}).click();await page.getByRole('button',{name:'Conectar TikTok'}).waitFor();await page.getByRole('link',{name:'Volver al panel'}).click();await page.getByText('fixture.creator',{exact:true}).waitFor();await page.getByRole('button',{name:'Cerrar sesión'}).click();await page.getByRole('button',{name:'Iniciar sesión',exact:true}).waitFor();assert.equal((await ctx.cookies()).some(c=>c.name==='__Host-sp-session'),false);assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  }finally{await ctx.close();}
 });
+
+test('publish-trial panel uploads a video, explicit independent consent and exact draft/reel modes, renders real-status contract',async()=>{
+ const ctx=await browser.newContext({ignoreHTTPSErrors:true}),page=await ctx.newPage(),external=[];let submitted=null,uploads=0,submitCount=0;
+ const accounts=[{provider:'instagram',id:'32165498-1234-4321-8123-123456789abc',revision:1,account:'fixture.creator'},{provider:'facebook',id:'32165498-1234-4321-8123-123456789abd',revision:2,account:'Fixture Page'},{provider:'tiktok',id:'32165498-1234-4321-8123-123456789abe',revision:1,account:'Fixture TikTok'}];
+ const batch={id:'12345678-1234-4321-8123-123456789abc',simulation:false,consentedAt:new Date().toISOString(),jobs:accounts.map((a,i)=>({id:a.id,platform:a.provider,stage:'completed',outcome:i===2?'draft_ready':'published'}))};
+ try{
+  await ctx.route('**/*',route=>{const u=new URL(route.request().url());if(u.origin!==origin){external.push(u.origin);return route.abort();}if(u.pathname==='/oauth/config')return route.fulfill({json:{mode:'live_connections',providers:['instagram','facebook','tiktok'],publicationEnabled:true}});
+   if(u.pathname==='/api/live/connections')return route.fulfill({json:{simulation:false,connections:accounts}});
+   if(u.pathname==='/api/live/jobs'&&route.request().method()==='GET')return route.fulfill({json:{simulation:false,items:submitted?[batch]:[]}});
+   if(u.pathname.startsWith('/api/live/requests/'))return route.fulfill({status:submitted?200:404,json:submitted?batch:{error:{code:'LIVE_NOT_FOUND'}}});
+   if(u.pathname==='/api/live/jobs'&&route.request().method()==='POST'){submitCount++;submitted=route.request().postDataJSON();assert(route.request().headers()['idempotency-key']);return route.fulfill({status:202,json:batch});}
+   if(u.pathname.startsWith('/api/demo/media/')&&route.request().method()==='PUT'){uploads++;return route.fulfill({json:{id:u.pathname.split('/').pop(),sha256:route.request().headers()['x-social-media-sha256'],bytes:Number(route.request().headers()['x-social-media-size']),createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+86400000).toISOString(),info:{durationMs:4000,width:160,height:240,codec:'h264',container:'mp4-mov'}}});}
+   return route.continue();
+  });
+  await page.goto(origin);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).waitFor();await page.getByLabel('Correo electrónico').fill(identity.email);await page.getByLabel('Contraseña').fill(password);await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
+  await page.getByText('Sube un video y elige los destinos').waitFor();const button=page.getByRole('button',{name:'Enviar a destinos seleccionados'});
+  assert.equal(await button.isEnabled(),false);await page.getByLabel('Video MP4 H.264, hasta 100 MB').setInputFiles({name:'fixture.mp4',mimeType:'video/mp4',buffer:Buffer.from('synthetic bytes (browser contract only)')});await page.getByText(/Archivo privado verificado/).waitFor();assert.equal(uploads,1);
+  await page.getByRole('checkbox',{name:'Instagram · fixture.creator'}).check();await page.getByRole('checkbox',{name:'Facebook · Fixture Page'}).check();await page.getByRole('checkbox',{name:'TikTok · Fixture TikTok'}).check();
+  await page.getByLabel('Descripción instagram').fill('Texto Instagram');await page.getByLabel('Descripción facebook').fill('Texto Facebook');assert.equal(await button.isEnabled(),false);
+  await page.getByRole('checkbox',{name:/Revisé este video/}).check();await button.click();
+  await page.getByText(/TikTok: Borrador listo/).waitFor();assert.equal(submitCount,1);assert.equal(submitted.confirmed,true);assert.deepEqual(submitted.targets.map(t=>[t.platform,t.mode,t.caption]),[['instagram','reel','Texto Instagram'],['facebook','reel','Texto Facebook'],['tiktok','draft','']]);assert.deepEqual(external,[]);
+ }finally{await ctx.close();}
+});

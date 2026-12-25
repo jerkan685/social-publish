@@ -10,12 +10,20 @@ import {InstagramOAuthClient} from './instagram-oauth-client.ts';
 import {FacebookOAuthClient} from './facebook-oauth-client.ts';
 import {TikTokOAuthClient} from './tiktok-oauth-client.ts';
 import {createMvpHttpsServer,mvpOrigin} from './mvp-https.ts';
+import {LocalMediaStore,mediaConfig} from './media-store.ts';
+import {openLiveQueueStore} from './live-queue-store.ts';
+import {LiveCheckpointVault} from './live-checkpoint-vault.ts';
+import {InstagramReelClient,FacebookReelClient} from './meta-reels-client.ts';
+import {TikTokDraftClient} from './tiktok-draft-client.ts';
+import {runLiveWorker} from './live-worker.ts';
+import {createLiveHttp} from './live-http.ts';
+import {createLiveMediaGrant} from './live-media-grant.ts';
 function file(name:string,max=4096){const path=process.env[name];if(!path||!statSync(path).isFile()||statSync(path).size>max)throw new Error('Invalid secret file');return readFileSync(path,'utf8');}
 function secret(name:string){const v=file(name).trim();if(!v||v.length>512)throw new Error('Invalid secret');return v;}
 function keyring(name:string){const raw=file(name).trim();if(!/^[a-f0-9]{64}$/.test(raw))throw new Error('Invalid key');return new Map([[1,Buffer.from(raw,'hex')]]);}
 const close:Array<()=>Promise<unknown>>=[];
 try{
- if(process.env.SOCIAL_MVP_MODE!=='connections')throw new Error('Explicit opt-in required');
+ const mode=process.env.SOCIAL_MVP_MODE;if(mode!=='connections'&&mode!=='publish_trial')throw new Error('Explicit opt-in required');
  const origin=mvpOrigin(process.env.SOCIAL_MVP_ORIGIN??'');
  const providers=(process.env.SOCIAL_MVP_PROVIDERS??'').split(',');
  if(!providers.length||new Set(providers).size!==providers.length||providers.some(p=>!['instagram','facebook','tiktok'].includes(p)))throw new Error('Invalid providers');
@@ -30,9 +38,18 @@ try{
  const tiktok=providers.includes('tiktok')?await openTikTokOAuthStore(pg,new ProviderCredentialVault(keyring('SOCIAL_TIKTOK_VAULT_FILE'),1),new TikTokOAuthClient({clientKey:process.env.SOCIAL_TIKTOK_CLIENT_KEY??'',clientSecret:secret('SOCIAL_TIKTOK_SECRET_FILE'),redirectUri:origin+'/oauth/callback/tiktok'})):undefined;
  if(tiktok)close.push(()=>tiktok.close());
  const port=Number(process.env.SOCIAL_MVP_PORT??'8443');if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('Invalid port');
- const server=createMvpHttpsServer({key:file('SOCIAL_TLS_KEY_FILE',65536),cert:file('SOCIAL_TLS_CERT_FILE',65536)},origin,auth,{meta,enabled,tiktok});
+ const controller=new AbortController();let live:Parameters<typeof createMvpHttpsServer>[5],worker:Parameters<typeof runLiveWorker>[0]|undefined;
+ if(mode==='publish_trial'){
+  if(!meta||enabled.length!==2||!tiktok)throw new Error('All three providers required for publish trial');
+  const root=mediaConfig(process.env);if(!root)throw new Error('Private media required');
+  const media=new LocalMediaStore(root),queue=await openLiveQueueStore(pg,new LiveCheckpointVault(keyring('SOCIAL_LIVE_CHECKPOINT_KEY_FILE').get(1)!));close.push(()=>queue.close());
+  live={api:createLiveHttp(origin,{auth,queue,media,meta,tiktok}),grant:createLiveMediaGrant(queue,media)};
+  worker={queue,media,meta,tiktok,origin,clients:{instagram:new InstagramReelClient(origin),facebook:new FacebookReelClient(secret('SOCIAL_FACEBOOK_SECRET_FILE')),tiktok:new TikTokDraftClient()}};
+ }
+ const server=createMvpHttpsServer({key:file('SOCIAL_TLS_KEY_FILE',65536),cert:file('SOCIAL_TLS_CERT_FILE',65536)},origin,auth,{meta,enabled,tiktok},3000,live);
  await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',resolve);});
- const stop=()=>{server.close();void Promise.allSettled(close.map(fn=>fn()));};
+ const running=worker?runLiveWorker(worker,controller.signal):Promise.resolve();
+ const stop=()=>{controller.abort();server.close();void running.finally(()=>Promise.allSettled(close.map(fn=>fn())));};
  process.once('SIGINT',stop);process.once('SIGTERM',stop);
- console.log('SocialPublish HTTPS: prueba de conexiones, publicación real deshabilitada.');
+ console.log(mode==='publish_trial'?'SocialPublish HTTPS: prueba privada de publicación autorizada.':'SocialPublish HTTPS: prueba de conexiones, publicación real deshabilitada.');
 }catch{await Promise.allSettled(close.map(fn=>fn()));console.error('No se inició el ingreso HTTPS. Revisá archivos, configuración y base de datos.');process.exitCode=1;}

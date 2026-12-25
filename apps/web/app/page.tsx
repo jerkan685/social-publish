@@ -330,7 +330,7 @@ function SocialPublish({identity,onLogout,onSessionChanged,realConnections}:{ide
         {guideStorageWarning&&<div className="error-box" role="alert"><Icon name="alert"/>{guideStorageWarning}<button className="icon-button" onClick={()=>setGuideStorageWarning('')} aria-label="Cerrar aviso de guía"><Icon name="close"/></button></div>}
         {connection==='checking'&&<p className="connection-banner" role="status">Comprobando conexión de la demo…</p>}
         {connection==='unavailable'&&<div className="error-box" role="alert"><Icon name="alert"/> El backend no está disponible. No se simulará localmente de forma automática.<button className="secondary-button" onClick={()=>void checkConnection()}>Comprobar conexión</button></div>}
-        {realConnections&&<div className="connection-banner" role="status"><Icon name="shield"/> Prueba de conexiones oficiales. Todavía no se envían videos a redes.</div>}
+        {realConnections&&<div className="connection-banner" role="status"><Icon name="shield"/> Modo privado HTTPS. Verifica las cuentas y el modo de entrega antes de confirmar.</div>}
         {!realConnections&&connection==='connected'&&<div className="connection-banner" role="status"><Icon name="shield"/> Demo conectada · historial guardado en el servidor · sin envío a redes{mediaConnected?' · subida privada activa':''}{queueConnected?' · cola durable activa':''}</div>}
         {submitting&&<p role="status">{mediaPhase||'Procesando simulación en el servidor…'}</p>}
         {serverError&&<div className="error-box" role="alert"><Icon name="alert"/>{serverError}</div>}
@@ -394,7 +394,7 @@ function SocialPublish({identity,onLogout,onSessionChanged,realConnections}:{ide
         </>}
         {section==='metrics'&&realConnections&&<div className="card accounts-intro">Las métricas de cuentas reales todavía no están habilitadas.</div>}
         {section==='metrics'&&!realConnections&&<MetricsDashboard history={connection==='local'?history:[]} selectedBatchId={metricBatchId} onSelectBatch={setMetricBatchId} onAccounts={()=>navigate('accounts')}/>}
-        {section==='accounts'&&<>{realConnections?<RealOAuthAccounts onSessionChanged={onSessionChanged}/>:<OAuthAccounts workspaceId={identity?.workspaceId} onSessionChanged={onSessionChanged}/>}{mediaConnected&&identity&&<PrivateMediaLibrary workspaceId={identity.workspaceId} onSessionChanged={onSessionChanged}/>}</>}
+        {section==='accounts'&&<>{realConnections?<RealOAuthAccounts workspaceId={identity!.workspaceId} onSessionChanged={onSessionChanged}/>:<OAuthAccounts workspaceId={identity?.workspaceId} onSessionChanged={onSessionChanged}/>}{!realConnections&&mediaConnected&&identity&&<PrivateMediaLibrary workspaceId={identity.workspaceId} onSessionChanged={onSessionChanged}/>}</>}
         <footer className="page-footer"><span>SocialPublish Studio <span className="dot-sep">·</span> v0.1</span><span><Icon name="shield"/> Nada se publica en redes desde esta demo.</span></footer>
       </div>
     </main>

@@ -78,6 +78,17 @@ export class MetaOAuthStore{
  }
  /** Explicit local erasure only. No implied provider revocation, no network, no in-flight erasure. */
  async disconnectLocal(who:Identity,token:unknown,p:MetaProvider){this.client(p);const session=this.rawSession(token),w=who.workspaceId;const result=await this.tx(async c=>{await this.scope(c,who,p,session);await this.sweep(c,w,p);if((await this.flow(c,w,p))?.claim_id||(await this.row(c,w,p))?.state==='refreshing'||p==='facebook'&&(await this.selection(c,w))?.claim_id)return null;await c.query('DELETE FROM sp_provider_meta_flows WHERE workspace_id=$1 AND provider=$2',[w,p]);await c.query('DELETE FROM sp_provider_meta_connections WHERE workspace_id=$1 AND provider=$2',[w,p]);if(p==='facebook')await c.query('DELETE FROM sp_provider_facebook_selections WHERE workspace_id=$1',[w]);return {...view(p,'disconnected'),remoteRevoked:false as const};});if(!result)throw new MetaStoreError('busy');return result;}
+
+ async deliveryCredential(who:Pick<Identity,'userId'|'workspaceId'>,provider:MetaProvider,expected?:{id:string;revision:number},session?:string){
+  return this.tx(async c=>{const identity={...who,email:''};await this.scope(c,identity,provider,session===undefined?null:this.rawSession(session));await this.sweep(c,who.workspaceId,provider);
+   if(await this.flow(c,who.workspaceId,provider)||provider==='facebook'&&await this.selection(c,who.workspaceId))throw new MetaStoreError('connection_blocked');
+   const row=await this.row(c,who.workspaceId,provider),owner=await c.query('SELECT 1 FROM sp_provider_meta_connections WHERE workspace_id=$1 AND owner_id=$2 AND provider=$3',[who.workspaceId,who.userId,provider]),config=this.client(provider).configurationIdentity();
+   if(!owner.rowCount||!row||row.state!=='active'||row.configuration_identity!==config||expected&&(row.id!==expected.id||row.revision!==expected.revision))throw new MetaStoreError('connection_blocked');
+   if(provider==='instagram'){const credential=this.vault.open(this.binding(who.workspaceId,row.id,row.revision,'instagram_connection',config),row.envelope,validateInstagramCredential);if(credential.accessExpiresAt<=row.observed_at.getTime()+30_000)throw new MetaStoreError('connection_blocked');return {id:row.id,revision:row.revision,credential};}
+   const credential=this.vault.open(this.binding(who.workspaceId,row.id,row.revision,'facebook_page',config),row.envelope,validateFacebookPageCredential);if(credential.configurationIdentity!==config||!this.validExpiry(credential,row.observed_at.getTime()+30_000))throw new MetaStoreError('connection_blocked');return {id:row.id,revision:row.revision,credential};
+  });
+ }
+ async deliveryView(who:Identity,session:string,provider:MetaProvider){const r=await this.deliveryCredential(who,provider,undefined,session);return {provider,id:r.id,revision:r.revision,account:r.credential.provider==='instagram'?r.credential.username:r.credential.pageId};}
  async close(){await this.pool.end();}
 }
 export async function openMetaOAuthStore(config:PoolConfig,vault:MetaCredentialVault,clients:Clients){const store=new MetaOAuthStore(new Pool({...config,max:4}),vault,clients);try{await store.migrate();return store;}catch(e){await store.close().catch(()=>{});throw e;}}

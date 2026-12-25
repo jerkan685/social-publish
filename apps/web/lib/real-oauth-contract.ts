@@ -3,10 +3,11 @@ const known=['disconnected','authorizing','selection_required','selecting','acti
 export type RealState=typeof known[number];
 export type RealStatus={provider:Platform;state:RealState;account?:{id:string;displayName?:string}};
 const record=(v:unknown):v is Record<string,unknown>=>typeof v==='object'&&v!==null&&!Array.isArray(v);
-export function decodeRealConfig(v:unknown):Platform[]{
- if(!record(v)||v.mode!=='live_connections'||v.publicationEnabled!==false||!Array.isArray(v.providers)||!v.providers.length||v.providers.length>3||new Set(v.providers).size!==v.providers.length||!v.providers.every(p=>PLATFORMS.includes(p)))throw new Error('Invalid live connection configuration');
- return [...v.providers] as Platform[];
+export function decodeLiveConfig(v:unknown):{providers:Platform[];publicationEnabled:boolean}{
+ if(!record(v)||v.mode!=='live_connections'||typeof v.publicationEnabled!=='boolean'||!Array.isArray(v.providers)||!v.providers.length||v.providers.length>3||new Set(v.providers).size!==v.providers.length||!v.providers.every(p=>PLATFORMS.includes(p)))throw new Error('Invalid live connection configuration');
+ return {providers:[...v.providers] as Platform[],publicationEnabled:v.publicationEnabled};
 }
+export function decodeRealConfig(v:unknown):Platform[]{const c=decodeLiveConfig(v);if(c.publicationEnabled)throw new Error('Not a connection-only trial');return c.providers;}
 export function decodeRealStatus(v:unknown,provider:Platform):RealStatus{
  if(!record(v)||v.provider!==provider||!known.includes(v.state as RealState))throw new Error('Invalid status');
  const state=v.state as RealState;

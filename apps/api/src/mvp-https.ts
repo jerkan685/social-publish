@@ -13,6 +13,7 @@ export function mvpOrigin(value:string){
  if(u.protocol!=='https:'||u.origin!==value||u.port||u.username||u.password||isIP(u.hostname)||!u.hostname.includes('.')||/\.(local|internal|localhost)$/i.test(u.hostname))throw new Error('Invalid MVP origin');
  return u.origin;
 }
+type LiveHandlers={api:(req:IncomingMessage,res:ServerResponse)=>Promise<unknown>;grant:(req:IncomingMessage,res:ServerResponse)=>Promise<unknown>};
 type OAuth={meta?:MetaOAuthStore;enabled:readonly MetaProvider[];tiktok?:TikTokOAuthStore};
 const reject=(res:ServerResponse,status:number,code:string)=>{if(res.headersSent){res.destroy();return;}res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify({error:{code}}));};
 const requestHeaders=['accept','accept-language','accept-encoding','content-type','content-length','cookie','origin','sec-fetch-site','sec-fetch-mode','sec-fetch-dest','sec-fetch-user','x-social-workspace-view','x-social-media-size','x-social-media-sha256','idempotency-key','range','if-none-match','if-modified-since'] as const;
@@ -20,7 +21,7 @@ const responseHeaders=['content-type','content-length','content-encoding','cache
 /** TLS terminates here, not at an arbitrary caller-supplied forwarded header.
  * The Next server is a fixed private loopback destination; OAuth receives the
  * original TLS request and never traverses the HTTP proxy. */
-export function createMvpHttpsServer(tls:ServerOptions,originValue:string,auth:Pick<PostgresAuthStore,'session'>,oauth:OAuth,webPort=3000){
+export function createMvpHttpsServer(tls:ServerOptions,originValue:string,auth:Pick<PostgresAuthStore,'session'>,oauth:OAuth,webPort=3000,live?:LiveHandlers){
  const origin=mvpOrigin(originValue),host=new URL(origin).host;
  if(!Number.isInteger(webPort)||webPort<1024||webPort>65535)throw new Error('Invalid private web port');
  if(oauth.enabled.length>0&&!oauth.meta||oauth.meta&&!oauth.enabled.length)throw new Error('Invalid Meta configuration');
@@ -34,8 +35,10 @@ export function createMvpHttpsServer(tls:ServerOptions,originValue:string,auth:P
   if(!path.startsWith('/')||path.startsWith('//')||/[\\%]/.test(path)||path.split('/').some(p=>p==='.'||p==='..'))return reject(res,400,'INVALID_PATH');
   if(path==='/oauth/config'){
    if(req.method!=='GET'||target!==path||req.headers.origin&&req.headers.origin!==origin||req.headers['sec-fetch-site']&&!['same-origin','none'].includes(req.headers['sec-fetch-site']))return reject(res,403,'ORIGIN_REQUIRED');
-   res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify({mode:'live_connections',providers:[...oauth.enabled,...(tiktok?['tiktok']:[])],publicationEnabled:false}));return;
+   res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify({mode:'live_connections',providers:[...oauth.enabled,...(tiktok?['tiktok']:[])],publicationEnabled:!!live}));return;
   }
+  if(path.startsWith('/api/live/')){if(!live)return reject(res,404,'NOT_FOUND');return void live.api(req,res);}
+  if(path.startsWith('/provider-media/')){if(!live)return reject(res,404,'NOT_FOUND');return void live.grant(req,res);}
   if(path.startsWith('/oauth/')){
    const provider=/^\/oauth\/(?:callback\/)?(instagram|facebook|tiktok)(?:\/|$)/.exec(path)?.[1];
    if(provider==='tiktok'&&tiktok)return void tiktok(req,res);
@@ -45,6 +48,7 @@ export function createMvpHttpsServer(tls:ServerOptions,originValue:string,auth:P
   if(!['GET','HEAD','POST','PUT','DELETE'].includes(req.method??'')||!(/^\/$|^\/_next\/static\/[A-Za-z0-9_.\/-]+$|^\/api\/demo(?:\/[A-Za-z0-9_-]+)+$/.test(path)))return reject(res,404,'NOT_FOUND');
   // Do not let the OAuth trial accidentally publish synthetic results as real.
   if(path.startsWith('/api/demo/oauth/')||path.startsWith('/api/demo/queue/')||path.startsWith('/api/demo/publications')||path==='/api/demo/auth/register')return reject(res,403,'SIMULATION_DISABLED');
+  if(live&&path.startsWith('/api/demo/media/')&&req.method==='DELETE')return reject(res,409,'MEDIA_DELETE_DISABLED_WHILE_LIVE');
   if(req.method!=='GET'&&req.method!=='HEAD'&&(req.headersDistinct.origin?.length!==1||req.headers.origin!==origin||req.headers['sec-fetch-site']!=='same-origin'))return reject(res,403,'ORIGIN_REQUIRED');
   const headers:Record<string,string>={host};
   for(const key of requestHeaders){const values=req.headersDistinct[key];if(values?.length!==1){if(values)return reject(res,400,'INVALID_HEADERS');continue;}headers[key]=values[0];}

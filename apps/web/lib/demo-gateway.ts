@@ -9,7 +9,7 @@ const MAX_BODY=32*1024, MAX_RESPONSE=256*1024;
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const fail=(code:string,status:number)=>json({error:{code}},status);
 function mvpOrigin(){
- if(process.env.SOCIAL_MVP_MODE!=='connections')return null;
+ if(!['connections','publish_trial'].includes(process.env.SOCIAL_MVP_MODE??''))return null;
  const raw=process.env.SOCIAL_MVP_ORIGIN??'',u=new URL(raw);
  if(u.protocol!=='https:'||u.origin!==raw||u.port||u.username||u.password||isIP(u.hostname)||!u.hostname.includes('.')||/\.(local|internal|localhost)$/i.test(u.hostname))throw new Error('Invalid MVP origin');
  return raw;

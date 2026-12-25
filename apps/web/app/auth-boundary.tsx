@@ -46,7 +46,7 @@ export function AuthBoundary({render}:{render:(identity:Identity|undefined,onLog
   <div className="auth-brand"><span className="brand-mark">S</span><strong>SocialPublish.</strong></div>
   <div className="eyebrow"><span className="eyebrow-line"/> TU ESTUDIO PRIVADO</div>
   <h1>{state.kind==='error'?'Conexión no disponible':register?'Crea tu espacio de trabajo':'Bienvenido de nuevo'}<span>.</span></h1>
-  <p>Organiza tus videos para Instagram, Facebook y TikTok desde un solo lugar. {realConnections?'Acceso privado para probar las autorizaciones oficiales. La publicación externa aún no está habilitada.':'Esta versión simula resultados sin publicar en redes.'}</p>
+  <p>Organiza tus videos para Instagram, Facebook y TikTok desde un solo lugar. {realConnections?'Acceso privado a cuentas autorizadas de SocialPublish.':'Esta versión simula resultados sin publicar en redes.'}</p>
   {state.kind==='error'?<button className="primary-button full" onClick={()=>void refresh()}>Comprobar sesión</button>:<form onSubmit={submit}>
    <label htmlFor="auth-email">Correo electrónico</label><input id="auth-email" type="email" autoComplete="username" required maxLength={254} value={email} onChange={e=>setEmail(e.target.value)} disabled={busy}/>
    <label htmlFor="auth-password">Contraseña</label><input id="auth-password" type="password" autoComplete={register?'new-password':'current-password'} required minLength={15} maxLength={128} value={password} onChange={e=>setPassword(e.target.value)} disabled={busy}/>
@@ -55,6 +55,6 @@ export function AuthBoundary({render}:{render:(identity:Identity|undefined,onLog
    {!realConnections&&<button className="text-button" type="button" disabled={busy} onClick={()=>{setRegister(old=>!old);setPassword('');setError('');}}>{register?'Ya tengo una cuenta':'Crear una cuenta de demo'}</button>}
   </form>}
   {error&&<div role="alert" className="error-box">{error}</div>}
-  <div className="inline-info"><Icon name="shield"/> {realConnections?'Prueba privada HTTPS. No se publican videos.':'Demo local. Sin OAuth real ni verificación de correo.'}</div>
+  <div className="inline-info"><Icon name="shield"/> {realConnections?'Prueba privada HTTPS. Cada publicación requiere revisión y aprobación.':'Demo local. Sin OAuth real ni verificación de correo.'}</div>
  </section></main>;
 }
