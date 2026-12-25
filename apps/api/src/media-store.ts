@@ -1,6 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {mkdir,chmod,readdir,lstat,open,realpath,writeFile,rename,rm} from 'node:fs/promises';
 import {constants} from 'node:fs';
+import {Readable} from 'node:stream';
 import {resolve,dirname,sep,isAbsolute} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {MAX_MEDIA_BYTES,MEDIA_UUID,SHA256,validateMediaInfo,validateMediaReceipt,type MediaReceipt} from '../../../packages/domain/src/media.ts';
@@ -124,15 +125,18 @@ export class LocalMediaStore{
  async list(workspace:string){try{await this.readyRoot();if(!await checkedDirectory(this.workspace(workspace),true))return [];const rows:MediaReceipt[]=[];for(const item of await readdir(this.workspace(workspace),{withFileTypes:true})){if(!item.isDirectory()||!MEDIA_UUID.test(item.name))throw new MediaError('MEDIA_UNAVAILABLE');const row=await this.read(workspace,item.name);if(row)rows.push(row);}return rows.sort((a,b)=>b.createdAt.localeCompare(a.createdAt));}catch(e){if(e instanceof MediaError)throw e;throw new MediaError('MEDIA_UNAVAILABLE');}}
  async delete(workspace:string,asset:string){if(this.busy)throw new MediaError('MEDIA_BUSY');this.busy=true;try{if(!await this.read(workspace,asset,true))throw new MediaError('MEDIA_NOT_FOUND');await this.removeReady(workspace,asset);return {ok:true};}catch(e){if(e instanceof MediaError)throw e;throw new MediaError('MEDIA_UNAVAILABLE');}finally{this.busy=false;}}
  /** Queue worker uses the same checked path and descriptor as the API, not an independent path. */
- async verifyContent(workspace:string,asset:string,sha:string){
+ async withVerifiedFile<T>(workspace:string,asset:string,sha:string,work:(file:{receipt:MediaReceipt;readRange:(start:number,length:number)=>Promise<Uint8Array>;stream:(start?:number,end?:number)=>ReadableStream<Uint8Array>})=>Promise<T>){
   const receipt=await this.get(workspace,asset);if(receipt.sha256!==sha)throw new MediaError('MEDIA_MISMATCH');
   const path=this.path(workspace,asset);await checkedDirectory(path);
   const {file,stat}=await openPrivateFile(child(path,'video.bin'));
+  const range=(start:number,length:number)=>{if(!Number.isSafeInteger(start)||!Number.isSafeInteger(length)||start<0||length<1||start+length>receipt.bytes)throw new MediaError('MEDIA_INVALID');};
   try{if(stat.size!==receipt.bytes)throw new MediaError('MEDIA_MISMATCH');
    const hash=createHash('sha256'),buffer=Buffer.alloc(64*1024);let bytes=0;
    while(bytes<=receipt.bytes){const read=await file.read(buffer,0,Math.min(buffer.length,receipt.bytes+1-bytes),bytes);if(!read.bytesRead)break;bytes+=read.bytesRead;if(bytes>receipt.bytes)throw new MediaError('MEDIA_MISMATCH');hash.update(buffer.subarray(0,read.bytesRead));}
    if(bytes!==receipt.bytes||hash.digest('hex')!==sha)throw new MediaError('MEDIA_MISMATCH');
+   return await work({receipt,readRange:async(start,length)=>{range(start,length);const out=Buffer.alloc(length);let n=0;while(n<length){const part=await file.read(out,n,length-n,start+n);if(!part.bytesRead)throw new MediaError('MEDIA_MISMATCH');n+=part.bytesRead;}return out;},stream:(start=0,end=receipt.bytes-1)=>{range(start,end-start+1);return Readable.toWeb(file.createReadStream({start,end,autoClose:false})) as ReadableStream<Uint8Array>;}});
   }finally{await file.close();}
  }
+ async verifyContent(workspace:string,asset:string,sha:string){await this.withVerifiedFile(workspace,asset,sha,async()=>{});}
  async assertReady(workspace:string,asset:string,sha:string){const file=await this.get(workspace,asset);if(file.sha256!==sha)throw new MediaError('MEDIA_MISMATCH');}
 }

@@ -3,19 +3,27 @@ import {decodeQueue,decodeQueuePage,decodeQueueEvents} from './queue-contract.ts
 import {privateReceipt,mediaList,MAX_PRIVATE_BYTES} from './private-media.ts';
 import {decodeIdentity} from './auth-contract.ts';
 import {readFileSync,statSync} from 'node:fs';
+import {isIP} from 'node:net';
 import {decodeHistory,decodePublication,isDemoCursor,isDemoId} from './connected-contract.ts';
 const MAX_BODY=32*1024, MAX_RESPONSE=256*1024;
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const fail=(code:string,status:number)=>json({error:{code}},status);
+function mvpOrigin(){
+ if(!['connections','publish_trial'].includes(process.env.SOCIAL_MVP_MODE??''))return null;
+ const raw=process.env.SOCIAL_MVP_ORIGIN??'',u=new URL(raw);
+ if(u.protocol!=='https:'||u.origin!==raw||u.port||u.username||u.password||isIP(u.hostname)||!u.hostname.includes('.')||/\.(local|internal|localhost)$/i.test(u.hostname))throw new Error('Invalid MVP origin');
+ return raw;
+}
 const hostPattern=/^(?:localhost|127\.0\.0\.1)(?::(\d{1,5}))?$/i;
 export function trustedBrowser(request:Request):boolean{
  const host=request.headers.get('host')??'',m=hostPattern.exec(host);
- if(!m||(m[1]&&(Number(m[1])<1||Number(m[1])>65535)))return false;
+ let secure:string|null;try{secure=mvpOrigin();}catch{return false;}
+ if(secure?host!==new URL(secure).host:!m||(m[1]&&(Number(m[1])<1||Number(m[1])>65535)))return false;
  const forwarded=request.headers.get('x-forwarded-host');
  if(forwarded!==null&&forwarded.toLowerCase()!==host.toLowerCase())return false;
  const site=request.headers.get('sec-fetch-site'),origin=request.headers.get('origin');
  if(site!==null&&!['same-origin','none'].includes(site))return false;
- if(origin!==null&&origin!=='http://'+host)return false;
+ if(origin!==null&&origin!==(secure??'http://'+host))return false;
  if(['POST','PUT','DELETE'].includes(request.method)&&origin===null)return false;
  return true;
 }
@@ -37,9 +45,10 @@ async function boundedText(body:ReadableStream<Uint8Array>|null,max:number){
 async function fetchApi(config:Config,path:string,init:RequestInit={}){
  return fetch(config.base+path,{...init,headers:{'X-Social-Demo-Key':config.key,...init.headers},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
 }
-const COOKIE='socialpublish_demo_session';
+const cookieName=()=>mvpOrigin()?'__Host-sp-session':'socialpublish_demo_session';
 const validToken=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 export function sessionCookie(request:Request):string|undefined{
+ const COOKIE=cookieName();
  const matches=(request.headers.get('cookie')??'').split(';').map(part=>part.trim()).filter(part=>part.startsWith(COOKIE+'='));
  const value=matches.length===1?matches[0].slice(COOKIE.length+1):undefined;
  return validToken(value)?value:undefined;
@@ -51,19 +60,20 @@ function sessionHeaders(request:Request):Record<string,string>{
  if(!token||!isDemoId(workspace))return {};
  return {'X-Social-Session':token,'X-Social-Workspace-View':workspace};
 }
-function authCookie(response:Response,token?:string){response.headers.append('Set-Cookie',COOKIE+'='+(token??'')+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+(token?28800:0));return response;}
+function authCookie(response:Response,token?:string){response.headers.append('Set-Cookie',cookieName()+'='+(token??'')+'; Path=/; HttpOnly; SameSite=Strict; '+(mvpOrigin()?'Secure; ':'')+'Max-Age='+(token?28800:0));return response;}
 export async function auth(request:Request,action:'session'|'register'|'login'|'logout'){
  if(!trustedBrowser(request))return fail('FORBIDDEN_HOST',403);
  try{
-  if(!authEnabled())return action==='session'?json({mode:'off'}):fail('NOT_FOUND',404);
+  if(!authEnabled())return action==='session'&&!mvpOrigin()?json({mode:'off'}):fail('NOT_FOUND',404);
+  if(mvpOrigin()&&action==='register')return fail('NOT_FOUND',404);
   const config=gatewayConfig(process.env);if(!config)return fail('AUTH_UNAVAILABLE',503);
   const token=sessionCookie(request),headers:Record<string,string>=token?{'X-Social-Session':token}:{};
   if(action==='session'){
-   if(!token)return json({mode:'local',identity:null});
+   if(!token)return json({mode:'local',identity:null,...(mvpOrigin()?{realConnections:true}:{})});
    const r=await fetchApi(config,'/v1/demo/auth/session',{headers});
-   if(r.status===401)return json({mode:'local',identity:null});
+   if(r.status===401)return json({mode:'local',identity:null,...(mvpOrigin()?{realConnections:true}:{})});
    if(!r.ok)return fail('AUTH_UNAVAILABLE',503);
-   return json({mode:'local',identity:decodeIdentity(JSON.parse(await boundedText(r.body,MAX_RESPONSE)))});
+   return json({mode:'local',identity:decodeIdentity(JSON.parse(await boundedText(r.body,MAX_RESPONSE))),...(mvpOrigin()?{realConnections:true}:{})});
   }
   if(action==='logout'){const workspace=request.headers.get('x-social-workspace-view');if(!token||!isDemoId(workspace))return fail('AUTH_REQUIRED',401);headers['X-Social-Workspace-View']=workspace;}
   const type=request.headers.get('content-type')??'',encoding=request.headers.get('content-encoding');
@@ -103,7 +113,7 @@ export async function connection(request:Request){
   if(check.status===401)return fail('AUTH_REQUIRED',401);if(check.status===409)return fail('SESSION_CHANGED',409);if(!check.ok)throw new Error('Unauthorized');decodeHistory(JSON.parse(await boundedText(check.body,MAX_RESPONSE)));
   const mediaMode=process.env.SOCIAL_MEDIA_MODE??'off';if(!['off','local'].includes(mediaMode)||(mediaMode==='local')!==(raw.mediaMode==='private_local')||(mediaMode==='local'&&!authEnabled()))throw new Error('Media configuration mismatch');
   const queueMode=process.env.SOCIAL_QUEUE_MODE??'off';if(!['off','local'].includes(queueMode)||(queueMode==='local')!==(raw.queueMode==='durable_local')||(queueMode==='local'&&mediaMode!=='local'))throw new Error('Queue configuration mismatch');
-  if(queueMode==='local'){const queued=await fetchApi(config,'/v1/demo/queue/publications?limit=1',{headers});if(!queued.ok)throw new Error('Queue unavailable');decodeQueuePage(JSON.parse(await boundedText(queued.body,MAX_RESPONSE)));}
+  if(queueMode==='local'&&!mvpOrigin()){const queued=await fetchApi(config,'/v1/demo/queue/publications?limit=1',{headers});if(!queued.ok)throw new Error('Queue unavailable');decodeQueuePage(JSON.parse(await boundedText(queued.body,MAX_RESPONSE)));}
   return json({mode:'connected_demo',connected:true,...(mediaMode==='local'?{mediaMode:'private_local'}:{}),...(queueMode==='local'?{queueMode:'durable_local'}:{})});
  }catch{return json({mode:'connected_demo',connected:false},503);}
 }

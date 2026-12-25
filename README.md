@@ -352,3 +352,7 @@ Seguridad de demo: cookie HttpOnly/SameSite Strict, contraseñas con scrypt y sa
 - [Reglas y skills de desarrollo](AGENTS.md), [política de seguridad](SECURITY.md).
 
 Trabajar con ramas y PRs revisados. No almacenar tokens ni medios privados, no automatizar sitios de redes y no ejecutar pruebas que produzcan publicaciones reales sin consentimiento del titular y configuración autorizada.
+
+### Prueba privada de conexiones OAuth HTTPS
+
+El [procedimiento de conexión desde el panel](docs/MVP-CONNECTION-TRIAL.md) integra tres rutas reales independientes en un mismo origen HTTPS. Aún no activa la publicación real: requiere apps de prueba, credenciales y configuración autorizada; no confundir con la simulación local.

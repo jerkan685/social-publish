@@ -1,0 +1,22 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {decodeRealConfig,decodeRealStatus} from '../lib/real-oauth-contract.ts';
+import {trustedBrowser,sessionCookie,auth} from '../lib/demo-gateway.ts';
+test('trial config and statuses are strict and strip unexpected credential-like fields',()=>{
+ assert.deepEqual(decodeRealConfig({mode:'live_connections',providers:['instagram','tiktok'],publicationEnabled:false}),['instagram','tiktok']);
+ for(const providers of [[],['instagram','instagram'],['other'],['https://evil.example']])assert.throws(()=>decodeRealConfig({mode:'live_connections',providers,publicationEnabled:false}));
+ assert.throws(()=>decodeRealConfig({mode:'live_connections',providers:['instagram'],publicationEnabled:true}));
+ assert.deepEqual(decodeRealStatus({provider:'instagram',state:'active',account:{id:'42',displayName:'fixture',extra:'discard'},extra:'discard'},'instagram'),{provider:'instagram',state:'active',account:{id:'42',displayName:'fixture'}});
+ assert.throws(()=>decodeRealStatus({provider:'facebook',state:'active'},'instagram'));
+ assert.throws(()=>decodeRealStatus({provider:'tiktok',state:'selection_required'},'tiktok'));
+});
+test('HTTPS configured gateway rejects loopback, cross-origin, demo cookie and public registration',async()=>{
+ const old={...process.env};try{
+ Object.assign(process.env,{SOCIAL_MVP_MODE:'connections',SOCIAL_MVP_ORIGIN:'https://app.example.test',SOCIAL_AUTH_MODE:'local'});
+ const req=(headers:Record<string,string>={},method='GET')=>new Request('https://app.example.test/api/demo/auth/session',{method,headers:{host:'app.example.test',...headers}});
+ assert(trustedBrowser(req()));assert(!trustedBrowser(req({host:'localhost:3000'})));assert(!trustedBrowser(req({origin:'http://app.example.test'})));
+ assert.equal(sessionCookie(req({cookie:'socialpublish_demo_session='+'a'.repeat(64)})),undefined);
+ assert.equal(sessionCookie(req({cookie:'__Host-sp-session='+'a'.repeat(64)})),'a'.repeat(64));
+ assert.equal(sessionCookie(req({cookie:'__Host-sp-session='+'a'.repeat(64)+'; __Host-sp-session='+'b'.repeat(64)})),undefined);
+ assert.equal((await auth(req({origin:'https://app.example.test','sec-fetch-site':'same-origin'},'POST'),'register')).status,404);
+ }finally{for(const k of ['SOCIAL_MVP_MODE','SOCIAL_MVP_ORIGIN','SOCIAL_AUTH_MODE'])if(old[k]===undefined)delete process.env[k];else process.env[k]=old[k];}
+});

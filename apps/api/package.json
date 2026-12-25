@@ -13,7 +13,8 @@
     "test:media:postgres": "npm run build && node --test dist/apps/api/test/media.integration.js",
     "test:queue:postgres": "npm run build && node --test dist/apps/api/test/queue.integration.js",
     "test:tiktok:postgres": "npm run build && node --test dist/apps/api/test/tiktok-store.integration.js",
-    "test:tiktok:https": "npm run build && node --test dist/apps/api/test/tiktok-https.integration.js"
+    "test:tiktok:https": "npm run build && node --test dist/apps/api/test/tiktok-https.integration.js",
+    "test:live:postgres": "npm run build && node --test dist/apps/api/test/live-queue.integration.js"
   },
   "type": "module",
   "private": true,
