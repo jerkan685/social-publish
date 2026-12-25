@@ -23,7 +23,11 @@ export function validateInstagramCredential(v:unknown):InstagramCredential{
 export function instagramAccountView(credential:InstagramCredential){const c=validateInstagramCredential(credential);return Object.freeze({provider:c.provider,accountId:c.accountId,username:c.username,accountType:c.accountType,scopes:c.scopes,accessExpiresAt:c.accessExpiresAt});}
 function configValue(c:Config):Config{
  try{const url=new URL(c.redirectUri);
-  if(!id(c.clientId)||!bounded(c.clientSecret,512)||c.redirectUri.length>=512||url.href!==c.redirectUri||url.protocol!=='https:'||url.username||url.password||url.port||url.pathname!=='/oauth/callback/instagram'||url.search||url.hash||isIP(url.hostname.replace(/^\[|\]$/g,''))||!url.hostname.includes('.')||url.hostname.endsWith('.')||/\.(local|internal|localhost)$/i.test(url.hostname))throw new Error();
+  // Reject user information in a registered callback, independently of path checks.
+  if(url.username.length!==0||url.password.length!==0)throw new Error();
+  if(!id(c.clientId)||!bounded(c.clientSecret,512)||c.redirectUri.length>=512||url.href!==c.redirectUri)throw new Error();
+  if(url.protocol!=='https:'||url.port||url.pathname!=='/oauth/callback/instagram'||url.search||url.hash)throw new Error();
+  if(isIP(url.hostname.replace(/^\[|\]$/g,''))||!url.hostname.includes('.')||url.hostname.endsWith('.')||/\.(local|internal|localhost)$/i.test(url.hostname))throw new Error();
   return Object.freeze({clientId:c.clientId,clientSecret:c.clientSecret,redirectUri:c.redirectUri});
  }catch{throw new InstagramOAuthError('invalid_configuration');}
 }

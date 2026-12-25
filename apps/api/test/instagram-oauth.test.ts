@@ -114,3 +114,8 @@ test('Versioned credential exact schema, numeric IDs as strings and scope/expiry
   assert.throws(()=>validateInstagramCredential(bad),error('invalid_credential'));
  }
 });
+
+test('registered redirect never accepts embedded user information, even when path and host are otherwise correct',()=>{
+ const {client}=setup();assert.equal(client.registeredRedirectUri(),cfg.redirectUri);
+ for(const prefix of ['user@','user:pass@',':pass@','encoded%40user:encoded%2Fpass@']){const uri='https://'+prefix+'app.example.test/oauth/callback/instagram';assert.throws(()=>new InstagramOAuthClient({...cfg,redirectUri:uri}),error('invalid_configuration'));}
+});
