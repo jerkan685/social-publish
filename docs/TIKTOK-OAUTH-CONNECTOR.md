@@ -1,6 +1,6 @@
 # TikTok OAuth: primer conector de servidor
 
-Estado: **protocolos implementados y probados con credenciales sintéticas**, no está habilitado para cuentas reales. El modo OAuth sandbox local, la cola y el frontend existentes no realizan solicitudes a TikTok. No es una autorización de Login Kit/Content Posting API ni una prueba contra el proveedor.
+Estado: **protocolos, persistencia y retorno HTTPS implementados y probados con credenciales sintéticas**, no está habilitado para cuentas reales. El modo OAuth sandbox local, la cola y el frontend existentes no realizan solicitudes a TikTok. No es una autorización de Login Kit/Content Posting API ni una prueba contra el proveedor.
 
 ## Contrato implementado (AUTH-03 / AUTH-04)
 
@@ -16,8 +16,8 @@ Estado: **protocolos implementados y probados con credenciales sintéticas**, no
 1. Registrar la app y añadir Login Kit Web y Content Posting API solo si el producto es elegible; leer las políticas y solicitar los permisos para el flujo de borrador. Direct Post público no forma parte de este conector.
 2. Configurar el dominio HTTPS real y registrar exactamente `https://<dominio>/oauth/callback/tiktok`, sin query, fragmento ni redirección variable. La app necesita la URL de privacidad y tratamiento/borrado de datos apropiadas.
 3. Obtener Client Key y Client Secret del portal. El secreto y el keyring deben quedar en el gestor de secretos del backend; no compartirlos en mensajes/capturas ni agregarlos a archivos versionados.
-4. Antes de activar: implementar callback HTTPS real con sesión ligada, estado persistente de un solo uso (no reenviar al frontend los códigos), permisos y ownership efectivos. La cookie Strict del sandbox local no es una solución para el retorno OAuth cross-site. Diseñar el bridge de callback con cookies seguras y prueba real de redirect, sin relajar la autenticación general.
-5. El almacén durable de abajo ya implementa estado de un solo uso, persistencia cifrada, refresh y revocación con fencing. Todavía requiere autenticación productiva, bridge de callback, auditoría sanitizada, política de retención/borrado, expediente de reconciliación, activación explícita y una UI que nunca exponga credenciales.
+4. Antes de activar: montar el callback HTTPS descrito abajo con autenticación/sesiones de producción, permisos y ownership efectivos. La cookie Strict del sandbox local no es una solución para el retorno OAuth cross-site. El bridge de ticket Lax ligado a la sesión se prueba sin relajar la cookie de autenticación.
+5. El almacén durable de abajo ya implementa estado de un solo uso, persistencia cifrada, refresh y revocación con fencing. Todavía requiere autenticación productiva y desplegar el bridge HTTPS, auditoría sanitizada, política de retención/borrado, expediente de reconciliación, activación explícita y una UI que nunca exponga credenciales.
 6. Solicitar revisión del producto y probar autorización y permisos con una cuenta de pruebas autorizada. Incluso con login válido no se permite deducir autorización para subir o publicar; la subida de borradores y la revisión de cada post son fases separadas.
 
 ## Pruebas
@@ -36,6 +36,27 @@ Estado: **protocolos implementados y probados con credenciales sintéticas**, no
 - Se conserva el ciphertext bloqueado para reconciliación; una política de retención/erasure, RLS, roles productivos y logs de auditoría sin secretos siguen fuera de este componente. La migración se aplica solo al abrir expresamente el repositorio; el demo y sus contenedores conservan su contrato.
 
 `npm run test:tiktok:postgres`: base descartable `socialpublish_tiktok_test` con `SOCIAL_TIKTOK_TEST_DB_NAME`, usuario/puerto y archivo de contraseña de prueba como en CI. Los 16 casos ejercen un PostgreSQL 17 real, transportes sintéticos y dos pools independientes: aislamiento y replay, 16 callbacks concurrentes, refresh único frente a 12 contendientes, revocación, rechazo, timeout ambiguo, leasing, fencing y logout. Se mata un proceso con SIGKILL después de entrar al transporte simulado y se espera el vencimiento real de 30 s antes de verificar que no hay nuevo refresh. Ningún test toca TikTok ni utiliza credenciales externas.
+
+## Retorno HTTPS y pantalla de conexión (migración 006)
+
+`createTikTokHttpsServer` compone un listener TLS 1.2+ (Node HTTPS) y una pantalla aislada servida por el backend. No se instancia en `main.ts`, ni se activa con los modos existentes de Docker/demo. **No es un despliegue ni una cuenta real conectada.**
+
+| Ruta del mismo origen HTTPS | Propósito y controles |
+| --- | --- |
+| `GET /oauth/tiktok/connect` | Pantalla de conexión autenticada. Cuenta actual, estado seguro y botón oficial; sin tokens en HTML. |
+| `POST /oauth/tiktok/begin` | Origin exacto, host y TLS real, Fetch Metadata, cookie Strict de sesión, workspace del formulario verificado contra la sesión; genera un único flujo y redirect 303 oficial. |
+| `GET /oauth/callback/tiktok` | Retorno realmente top-level; ticket HttpOnly Lax separado, hash persistente, state/configuración/sesión originales y consumo atómico antes de exchange. No acepta iframe, subrecursos, POST, host o forwarded falsos. |
+| `GET /oauth/tiktok/result?result=returned` o `retry` | Pantalla neutra sin datos sensibles; vuelve a conexión mediante una navegación same-site, para que la cookie Strict vuelva a estar disponible. Nunca asegura éxito por el redirect. |
+| `GET /oauth/tiktok/status` | Sesión Strict y mismo origen; proveedor/estado únicamente, no code/token ni cuenta remota. |
+| `POST /oauth/tiktok/revoke` | Formulario explícito `workspace` + `confirm=yes`, mismo origen y sesión; CAS de revocación sin retries. |
+
+Se exige un **emisor de sesión HTTPS** que establezca `__Host-sp-session` con `Path=/; Secure; HttpOnly; SameSite=Strict`, y que revoque la sesión anterior en cambio de cuenta/logout. El login local actual no se expone ni se usa como autenticación pública. El único cookie de retorno `__Host-sp-tiktok-return` es un valor aleatorio de 256 bits, `Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=300`: no contiene identidad, token de sesión, código ni token del proveedor. La tabla guarda solo el hash del ticket, unido al flujo de 005, sesión actual y configuración. La migración 006 conserva el checksum de 005 y los flujos antiguos (ticket nulo). Los flujos de callback de servidor y navegador no son intercambiables. El ticket no sirve para acceder a estado ni revocar; tras consumo la base lo elimina, el navegador lo deja vencer a los cinco minutos para evitar que una respuesta tardía borre el cookie de un flujo nuevo.
+
+El callback devuelve 303 dirigido únicamente a una landing fija sin code, state ni detalles remotos en HTML/Location. `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, HSTS y CSP restrictiva; en la pantalla de formulario (que no contiene code/state) se usa `same-origin` para conservar Origin del POST. No se confía en `X-Forwarded-*`; en una arquitectura con reverse proxy, aplicar TLS hasta este listener, conservar el Host canónico y **no registrar query, Location, cookies ni bodies de OAuth** en proxy/servidor. El listener está deshabilitado hasta configurar dominio, TLS, emisor de sesiones real y secretos de backend; no usar cookies de demo en producción. Rutas de Instagram y Facebook y publicación externa siguen independientes y pendientes; la prueba no sustituye la revisión de TikTok.
+
+### Verificación HTTPS
+- `npm run test:tiktok:https`: base descartable `socialpublish_tiktok_https_test`, certificados CA de prueba generados en directorio temporal mediante OpenSSL, conexión TLS real validada por CA y un PostgreSQL 17. Prueba migración 005→006, 16 callbacks HTTPS concurrentes → 1 exchange, cookies separadas, contaminación entre cuentas, replay, expiración/logout, denegación, revocación, solicitudes con host/Origin falsos y páginas sin secretos. Transporte TikTok sintético.
+- `npm run test:tiktok:https:browser`: base descartable `socialpublish_tiktok_https_browser_test`, Chromium real con dos orígenes HTTPS loopback distintos y proxy de prueba que mapea únicamente esos orígenes a la app TLS y proveedor sintético. El navegador navega realmente entre sitios, envía Fetch Metadata y el usuario simulado pulsa el botón de autorización. Comprueba que en retorno cross-site **la cookie Strict no viaja, la Lax sí**, ticket HttpOnly y Secure, y la siguiente navegación same-site recupera la sesión. Replay no vuelve a intercambiar código. El proxy reemplaza únicamente host/Origin canónicos y destino de autorización del fixture; no hay solicitudes externas. El proxy no es una configuración productiva. Se ignoran los certificados autofirmados solo para Chromium de prueba; las llamadas HTTPS al listener validan su CA.
 
 ## Referencias oficiales verificadas (24/12/2026)
 

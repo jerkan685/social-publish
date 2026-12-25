@@ -5,7 +5,7 @@ import {AuthError,validToken,type Identity} from './auth-store.ts';
 import {ProviderCredentialVault,type CredentialEnvelope} from './provider-credential-vault.ts';
 import {completeTikTokCallback,TikTokOAuthClient,TikTokOAuthError,type TikTokCredential} from './tiktok-oauth-client.ts';
 
-const version='005_tiktok_oauth_protocol',migrationUrl=new URL('../../../../../../db/migrations/005_tiktok_oauth_protocol.sql',import.meta.url);
+const migrations=[['005_tiktok_oauth_protocol',new URL('../../../../../../db/migrations/005_tiktok_oauth_protocol.sql',import.meta.url)],['006_tiktok_browser_return',new URL('../../../../../../db/migrations/006_tiktok_browser_return.sql',import.meta.url)]] as const;
 const hash=(v:string)=>createHash('sha256').update(v,'utf8').digest('hex');
 const LEASE_SECONDS=30,REFRESH_AHEAD_MS=60_000;
 type State='disconnected'|'active'|'refreshing'|'revoking'|'uncertain'|'reconnect_required'|'authorizing';
@@ -25,12 +25,14 @@ export class TikTokOAuthStore{
   try{c=await this.pool.connect();await c.query('BEGIN');await c.query("SET LOCAL lock_timeout='5s'");await c.query("SET LOCAL statement_timeout='10s'");const result=await work(c);await c.query('COMMIT');return result;}
   catch(e){if(c)try{await c.query('ROLLBACK');}catch{discard=true;}if(e instanceof AuthError||e instanceof DurableOAuthError||e instanceof TikTokOAuthError)throw e;throw new DurableOAuthError('unavailable');}finally{c?.release(discard);}
  }
- async migrate(){const sql=readFileSync(migrationUrl,'utf8'),checksum=hash(sql);await this.tx(async c=>{await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['socialpublish:demo:migrations']);const old=await c.query('SELECT checksum FROM sp_demo_schema_migrations WHERE version=$1',[version]);if(old.rowCount){if(old.rows[0].checksum!==checksum)throw new DurableOAuthError('unavailable');return;}await c.query(sql);await c.query('INSERT INTO sp_demo_schema_migrations(version,checksum) VALUES($1,$2)',[version,checksum]);});}
- private async scope(c:PoolClient,who:Identity,token?:unknown,requireSession=true){
-  // Consistent lock order, also across processes. No network under this transaction.
+ registeredRedirectUri(){return this.client.registeredRedirectUri();}
+ async migrate(){await this.tx(async c=>{await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['socialpublish:demo:migrations']);for(const [version,url] of migrations){const sql=readFileSync(url,'utf8'),checksum=hash(sql);const old=await c.query('SELECT checksum FROM sp_demo_schema_migrations WHERE version=$1',[version]);if(old.rowCount){if(old.rows[0].checksum!==checksum)throw new DurableOAuthError('unavailable');continue;}await c.query(sql);await c.query('INSERT INTO sp_demo_schema_migrations(version,checksum) VALUES($1,$2)',[version,checksum]);}});}
+ private async sessionScope(c:PoolClient,who:Identity,sessionHash:string|null){
+  // Consistent lock order across processes; no provider I/O under this transaction.
   await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(['socialpublish:provider:tiktok',who.workspaceId])]);
-  if(requireSession){if(!validToken(token))throw new AuthError('AUTH_REQUIRED');const r=await c.query('SELECT 1 FROM sp_demo_sessions WHERE token_hash=$1 AND user_id=$2 AND workspace_id=$3 AND expires_at>clock_timestamp() FOR SHARE',[hash(token),who.userId,who.workspaceId]);if(!r.rowCount)throw new AuthError('AUTH_REQUIRED');}
+  if(sessionHash!==null){const r=await c.query('SELECT 1 FROM sp_demo_sessions WHERE token_hash=$1 AND user_id=$2 AND workspace_id=$3 AND expires_at>clock_timestamp() FOR SHARE',[sessionHash,who.userId,who.workspaceId]);if(!r.rowCount)throw new AuthError('AUTH_REQUIRED');}
  }
+ private async scope(c:PoolClient,who:Identity,token?:unknown,requireSession=true){if(requireSession&&!validToken(token))throw new AuthError('AUTH_REQUIRED');await this.sessionScope(c,who,requireSession?hash(token as string):null);}
  private async sweep(c:PoolClient,w:string){
   // An expired in-flight exchange may have rotated an existing grant; never resume that old credential.
   const lost=await c.query('DELETE FROM sp_provider_tiktok_flows WHERE workspace_id=$1 AND claim_id IS NOT NULL AND lease_until<=clock_timestamp() RETURNING claim_id',[w]);
@@ -42,25 +44,39 @@ export class TikTokOAuthStore{
  private async flow(c:PoolClient,w:string){return (await c.query<{claim_id:string|null}>('SELECT claim_id FROM sp_provider_tiktok_flows WHERE workspace_id=$1',[w])).rows[0];}
  private async status(c:PoolClient,w:string):Promise<View>{if(await this.flow(c,w))return view('authorizing');const row=await this.row(c,w);if(!row)return view('disconnected');if(row.state==='active'){if(row.configuration_hash!==this.#configurationHash)return view('reconnect_required');try{const credential=this.vault.open({workspaceId:w,connectionId:row.id,revision:row.revision},row.envelope);if(credential.refreshExpiresAt<=row.observed_at.getTime())return view('reconnect_required');}catch{return view('reconnect_required');}}return view(row.state);}
  async inspect(who:Identity,token:unknown){return this.tx(async c=>{await this.scope(c,who,token);await this.sweep(c,who.workspaceId);return this.status(c,who.workspaceId);});}
- async begin(who:Identity,token:unknown){
+ async begin(who:Identity,token:unknown){return this.start(who,token,null);}
+ async beginBrowser(who:Identity,token:unknown){const ticket=randomBytes(32).toString('hex');const flow=await this.start(who,token,hash(ticket));return {...flow,ticket};}
+ private async start(who:Identity,token:unknown,browserHash:string|null){
   const state=randomBytes(32).toString('hex'),url=this.client.authorization(state).toString();
   return this.tx(async c=>{await this.scope(c,who,token);const w=who.workspaceId;await this.sweep(c,w);
    if((await this.flow(c,w))?.claim_id||['refreshing','revoking'].includes((await this.row(c,w))?.state??''))return null;
    await c.query('DELETE FROM sp_provider_tiktok_flows WHERE workspace_id=$1',[w]);
-   await c.query("INSERT INTO sp_provider_tiktok_flows(workspace_id,owner_id,state_hash,session_hash,configuration_hash,expires_at) VALUES($1,$2,$3,$4,$5,clock_timestamp()+interval '5 minutes')",[w,who.userId,hash(state),hash(token as string),this.#configurationHash]);
+   await c.query("INSERT INTO sp_provider_tiktok_flows(workspace_id,owner_id,state_hash,session_hash,configuration_hash,expires_at,browser_return_hash) VALUES($1,$2,$3,$4,$5,clock_timestamp()+interval '5 minutes',$6)",[w,who.userId,hash(state),hash(token as string),this.#configurationHash,browserHash]);
    return {url};
   }).then(result=>{if(!result)throw new DurableOAuthError('busy');return result;});
  }
  async callback(who:Identity,token:unknown,query:string):Promise<View>{
+  if(!validToken(token))throw new TikTokOAuthError('state_invalid');return this.complete(who,hash(token),null,query);
+ }
+ /** Ticket identifies the initiating session without exposing its raw token on cross-site return. */
+ async callbackBrowser(ticket:unknown,query:string):Promise<View>{
+  if(!validToken(ticket))throw new TikTokOAuthError('state_invalid');const ticketHash=hash(ticket);
+  const flow=await this.tx(async c=>{const result=await c.query<Identity&{session_hash:string}>(`SELECT f.owner_id AS "userId",f.workspace_id AS "workspaceId",u.email,f.session_hash FROM sp_provider_tiktok_flows f
+   JOIN sp_demo_sessions s ON s.token_hash=f.session_hash AND s.user_id=f.owner_id AND s.workspace_id=f.workspace_id
+   JOIN sp_demo_users u ON u.id=f.owner_id
+   WHERE f.browser_return_hash=$1 AND f.configuration_hash=$2 AND f.claim_id IS NULL AND f.expires_at>clock_timestamp() AND s.expires_at>clock_timestamp()`,[ticketHash,this.#configurationHash]);return result.rows[0];});
+  if(!flow)throw new TikTokOAuthError('state_invalid');return this.complete(flow,flow.session_hash,ticketHash,query);
+ }
+ private async complete(who:Identity,sessionHash:string,browserHash:string|null,query:string):Promise<View>{
   const w=who.workspaceId,claim=randomUUID();let claimed=false;
   try{
    const result=await completeTikTokCallback(query,async state=>{
-    const won=await this.tx(async c=>{await this.scope(c,who,token);await this.sweep(c,w);
+    const won=await this.tx(async c=>{await this.sessionScope(c,who,sessionHash);await this.sweep(c,w);
      if(['refreshing','revoking'].includes((await this.row(c,w))?.state??''))return false;
-     const r=await c.query("UPDATE sp_provider_tiktok_flows SET claim_id=$1,lease_until=clock_timestamp()+make_interval(secs=>$2) WHERE workspace_id=$3 AND owner_id=$4 AND state_hash=$5 AND session_hash=$6 AND configuration_hash=$7 AND claim_id IS NULL AND expires_at>clock_timestamp()",[claim,LEASE_SECONDS,w,who.userId,hash(state),hash(token as string),this.#configurationHash]);return r.rowCount===1;
+     const r=await c.query("UPDATE sp_provider_tiktok_flows SET claim_id=$1,lease_until=clock_timestamp()+make_interval(secs=>$2) WHERE workspace_id=$3 AND owner_id=$4 AND state_hash=$5 AND session_hash=$6 AND configuration_hash=$7 AND browser_return_hash IS NOT DISTINCT FROM $8 AND claim_id IS NULL AND expires_at>clock_timestamp()",[claim,LEASE_SECONDS,w,who.userId,hash(state),sessionHash,this.#configurationHash,browserHash]);return r.rowCount===1;
     });claimed=won;return won;
    },this.client);
-   return await this.tx(async c=>{await this.scope(c,who,token);await this.sweep(c,w);
+   return await this.tx(async c=>{await this.sessionScope(c,who,sessionHash);await this.sweep(c,w);
     const removed=await c.query('DELETE FROM sp_provider_tiktok_flows WHERE workspace_id=$1 AND owner_id=$2 AND claim_id=$3 AND lease_until>clock_timestamp() RETURNING claim_id',[w,who.userId,claim]);if(!removed.rowCount)throw new DurableOAuthError('stale_claim');
     if(result.outcome==='denied')return this.status(c,w);
     const id=randomUUID(),revision=1,envelope=this.vault.seal({workspaceId:w,connectionId:id,revision},result.credential);
