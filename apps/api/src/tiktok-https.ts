@@ -76,7 +76,7 @@ export function createTikTokHttpsHandler(auth:Pick<PostgresAuthStore,'session'>,
    const who=await auth.session(token);
    if(path===STATUS){json(res,200,await store.inspect(who,token));return;}
    if(path===CONNECT){const current=await store.inspect(who,token);if(!uuid.test(who.workspaceId))throw new DurableOAuthError('unavailable');
-    html(res,'<h1>Conexión de TikTok</h1><p>'+statusLabel[current.state]+'</p><p>Autoriza tu cuenta mediante el proceso oficial. La conexión no publica videos automáticamente.</p><form method="post" action="/oauth/tiktok/begin"><input type="hidden" name="workspace" value="'+who.workspaceId+'"><button>Conectar TikTok</button></form><small>Permisos de cuenta y carga como borrador. No incluye Direct Post público.</small>',true);return;}
+    html(res,'<h1>Conexión de TikTok</h1><p>'+statusLabel[current.state]+'</p><p>Autoriza tu cuenta mediante el proceso oficial. La conexión no publica videos automáticamente.</p><form method="post" action="/oauth/tiktok/begin"><input type="hidden" name="workspace" value="'+who.workspaceId+'"><button>Conectar TikTok</button></form><small>Permisos de cuenta y carga como borrador. No incluye Direct Post público.</small><p><a href="/?section=accounts">Volver al panel</a></p>',true);return;}
 
    const workspace=await workspaceForm(req,path===BEGIN?'begin':'revoke');if(!workspace){reject(res,400,'OAUTH_INVALID');return;}
    if(workspace!==who.workspaceId){reject(res,409,'SESSION_CHANGED');return;}

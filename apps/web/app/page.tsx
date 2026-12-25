@@ -7,6 +7,7 @@ import {decodeQueue,type QueueScenario} from '../lib/queue-contract';
 import {PrivateMediaLibrary} from './private-media-library';
 import {privateReceipt} from '../lib/private-media';
 import {OAuthAccounts} from './oauth-accounts';
+import {RealOAuthAccounts} from './real-oauth-accounts';
 import {AuthBoundary} from './auth-boundary';
 import {viewHeaders,type Identity} from '../lib/auth-contract';
 import {ServerHistory} from './server-history';
@@ -35,10 +36,10 @@ const outcomes: Record<Target['status'],{label:string; tone:string; text:string}
 const formatBytes = (n:number) => n<1024*1024?`${Math.max(1,Math.round(n/1024))} KB`:`${(n/(1024*1024)).toFixed(1)} MB`;
 const brand = (platform:Platform) => <span className={`platform-icon ${platform}`}><Icon name={platform}/></span>;
 
-export default function Page(){return <AuthBoundary render={(identity,onLogout,onSessionChanged)=><SocialPublish key={identity?.workspaceId??'local'} identity={identity} onLogout={onLogout} onSessionChanged={onSessionChanged}/>}/>;}
-function SocialPublish({identity,onLogout,onSessionChanged}:{identity?:Identity;onLogout:()=>Promise<void>;onSessionChanged:()=>void}){
+export default function Page(){return <AuthBoundary render={(identity,onLogout,onSessionChanged,realConnections)=><SocialPublish key={identity?.workspaceId??'local'} identity={identity} realConnections={realConnections} onLogout={onLogout} onSessionChanged={onSessionChanged}/>}/>;}
+function SocialPublish({identity,onLogout,onSessionChanged,realConnections}:{identity?:Identity;realConnections:boolean;onLogout:()=>Promise<void>;onSessionChanged:()=>void}){
   const guideKey=identity?ONBOARDING_KEY+'.'+identity.workspaceId:ONBOARDING_KEY;
-  const [section,setSection] = useState<Section>('compose');
+  const [section,setSection] = useState<Section>(realConnections?'accounts':'compose');
   const [metricBatchId,setMetricBatchId] = useState<string|null>(null);
   const [guide,setGuide] = useState<GuideState|null>(null);
   const [guideReopened,setGuideReopened] = useState(false);
@@ -81,6 +82,7 @@ function SocialPublish({identity,onLogout,onSessionChanged}:{identity?:Identity;
   const previousFocus=useRef<HTMLElement|null>(null);
   const guideBeforeReopen=useRef<GuideState|null>(null);
 
+  useEffect(()=>{if(realConnections&&new URLSearchParams(window.location.search).get('section')==='accounts')setSection('accounts');},[realConnections]);
   async function checkConnection(){
     const version=++connectionGeneration.current;
     setConnection('checking');
@@ -183,7 +185,7 @@ function SocialPublish({identity,onLogout,onSessionChanged}:{identity?:Identity;
   const pending=history.flatMap(b=>b.targets).filter(t=>t.status==='processing').length;
   const attention=history.flatMap(b=>b.targets).filter(t=>t.status==='retryable'||t.status==='uncertain').length;
   const displayedCaption = overrides[previewPlatform].trim() || caption.trim();
-  function openReview(){
+  function openReview(){if(realConnections)return;
     if(connection==='checking'||connection==='unavailable'||serverBusy.current||pendingDemo)return;
     setAttempted(true);
     if(errors.length||loadingMedia){
@@ -273,7 +275,7 @@ function SocialPublish({identity,onLogout,onSessionChanged}:{identity?:Identity;
       return updated;
     })).then(ok=>{if(ok&&scheduled){scheduleResult(batch.id,platform,800);setNotice(`Reintentando únicamente ${PLATFORM_INFO[platform].name} en la simulación.`);}});
   }
-  function navigate(next:Section){setSection(next);setNotice('');setClearWarning(false);}
+  function navigate(next:Section){setSection(realConnections?'accounts':next);setNotice('');setClearWarning(false);}
   const title = section==='compose'?'Nueva publicación':section==='history'?'Historial de publicaciones':section==='metrics'?'Métricas':'Cuentas y conexiones';
   function guideNext(){
     if(!guide)return;
@@ -296,7 +298,7 @@ function SocialPublish({identity,onLogout,onSessionChanged}:{identity?:Identity;
     setGuideReopened(true);setGuide(old=>reopenGuide(old??newGuide()));
   }
   if(!guide||!historyReady)return <main className="guide-loader" aria-label="Cargando SocialPublish"><span className="guide-brand-icon"><Icon name="sparkles"/></span><strong>SocialPublish.</strong></main>;
-  if(guide.status==='in_progress')return <>{identity&&<div className="auth-guide-exit"><span>{identity.email}</span><button className="secondary-button" onClick={()=>void onLogout()}>Cerrar sesión</button></div>}<Onboarding state={guide} onNext={guideNext} onBack={()=>setGuide(old=>old?backGuide(old):old)} onSkip={guideSkip} onToggle={p=>setGuide(old=>old?toggleGuideDestination(old,p):old)} reopened={guideReopened} storageWarning={guideStorageWarning}/></>;
+  if(!realConnections&&guide.status==='in_progress')return <>{identity&&<div className="auth-guide-exit"><span>{identity.email}</span><button className="secondary-button" onClick={()=>void onLogout()}>Cerrar sesión</button></div>}<Onboarding state={guide} onNext={guideNext} onBack={()=>setGuide(old=>old?backGuide(old):old)} onSkip={guideSkip} onToggle={p=>setGuide(old=>old?toggleGuideDestination(old,p):old)} reopened={guideReopened} storageWarning={guideStorageWarning}/></>;
 
   return <div className="shell">
     <aside className="sidebar">
@@ -307,8 +309,8 @@ function SocialPublish({identity,onLogout,onSessionChanged}:{identity?:Identity;
       <div className="workspace"><span className="workspace-avatar">D</span><div><strong>Mi estudio</strong><small>{identity?'Espacio privado demo':'Espacio demo'}</small></div><Icon name="chevron" className="workspace-chevron"/></div>
       <p className="nav-label">WORKSPACE</p>
       <nav aria-label="Navegación principal" className="nav">
-        {navs.map(n=><button key={n.key} onClick={()=>navigate(n.key)} className={`nav-button ${section===n.key?'active':''}`} aria-label={n.label} aria-current={section===n.key?'page':undefined}><Icon name={n.icon}/><span>{n.label}</span>{section===n.key&&<span className="nav-active-dot"/>}</button>)}
-        <button className="nav-button guide-nav-button" onClick={showGuide} aria-label="Abrir guía de inicio"><Icon name="sparkles"/><span>Guía de inicio</span></button>
+        {navs.filter(n=>!realConnections||n.key==='accounts').map(n=><button key={n.key} onClick={()=>navigate(n.key)} className={`nav-button ${section===n.key?'active':''}`} aria-label={n.label} aria-current={section===n.key?'page':undefined}><Icon name={n.icon}/><span>{n.label}</span>{section===n.key&&<span className="nav-active-dot"/>}</button>)}
+        {!realConnections&&<button className="nav-button guide-nav-button" onClick={showGuide} aria-label="Abrir guía de inicio"><Icon name="sparkles"/><span>Guía de inicio</span></button>}
       </nav>
       <div className="sidebar-divider"/>
       <p className="nav-label">PLATAFORMAS</p>
@@ -321,14 +323,15 @@ function SocialPublish({identity,onLogout,onSessionChanged}:{identity?:Identity;
       </div>
     </aside>
     <main className="main">
-      <header className="topbar"><div className="mobile-brand"><span className="brand-mark">S</span><strong>SocialPublish.</strong></div><div className="crumb"><span>Workspace</span><Icon name="chevron"/><strong>{title}</strong></div><div className="topbar-right"><span className="demo-tag"><span/> MODO DEMO</span><span className="top-date"><Icon name="shield"/> Privado y local</span>{identity&&<button className="secondary-button auth-logout" disabled={submitting||!!pendingDemo} onClick={()=>void onLogout()}>Cerrar sesión</button>}</div></header>
+      <header className="topbar"><div className="mobile-brand"><span className="brand-mark">S</span><strong>SocialPublish.</strong></div><div className="crumb"><span>Workspace</span><Icon name="chevron"/><strong>{title}</strong></div><div className="topbar-right"><span className="demo-tag"><span/> {realConnections?'CONEXIONES REALES · PRUEBA':'MODO DEMO'}</span><span className="top-date"><Icon name="shield"/> Privado y local</span>{identity&&<button className="secondary-button auth-logout" disabled={submitting||!!pendingDemo} onClick={()=>void onLogout()}>Cerrar sesión</button>}</div></header>
       <div className="content">
-        <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/>{section==='compose'?'CREACIÓN MULTIPLATAFORMA':section==='history'?'CENTRO DE ACTIVIDAD':section==='metrics'?'ANALÍTICA MULTIPLATAFORMA':'CONFIGURACIÓN'}</div><h1>{title}<span>.</span></h1><p>{section==='compose'?'Un solo video. Tres redes. Todo bajo tu control.':section==='history'?'Revisa el resultado de cada destino y resuelve problemas sin duplicar publicaciones.':section==='metrics'?'Compara el rendimiento de un video en cada red, con datos y permisos independientes.':'Explora cómo se vincularán las redes a tu espacio de trabajo.'}</p></div>{section!=='compose'?<button className="primary-button top-action" onClick={()=>navigate('compose')}><Icon name="plus"/> Crear publicación</button>:<button className="primary-button top-action compose-top-action" aria-label="Abrir revisión" onClick={openReview} disabled={loadingMedia||submitting||!!pendingDemo||connection==='checking'||connection==='unavailable'}><Icon name="eye"/> Revisar publicación <Icon name="arrow"/></button>}</div>
+        <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line"/>{section==='compose'?'CREACIÓN MULTIPLATAFORMA':section==='history'?'CENTRO DE ACTIVIDAD':section==='metrics'?'ANALÍTICA MULTIPLATAFORMA':'CONFIGURACIÓN'}</div><h1>{title}<span>.</span></h1><p>{section==='compose'?'Un solo video. Tres redes. Todo bajo tu control.':section==='history'?'Revisa el resultado de cada destino y resuelve problemas sin duplicar publicaciones.':section==='metrics'?'Compara el rendimiento de un video en cada red, con datos y permisos independientes.':realConnections?'Conecta las redes en tu espacio de trabajo.':'Explora cómo se vincularán las redes a tu espacio de trabajo.'}</p></div>{realConnections?null:section!=='compose'?<button className="primary-button top-action" onClick={()=>navigate('compose')}><Icon name="plus"/> Crear publicación</button>:<button className="primary-button top-action compose-top-action" aria-label="Abrir revisión" onClick={openReview} disabled={realConnections||loadingMedia||submitting||!!pendingDemo||connection==='checking'||connection==='unavailable'}><Icon name="eye"/> Revisar publicación <Icon name="arrow"/></button>}</div>
         {historyWarning&&<div className="error-box" role="alert"><Icon name="alert"/>{historyWarning}<button className="icon-button" onClick={clearHistoryWarning} aria-label="Cerrar aviso de historial"><Icon name="close"/></button></div>}
         {guideStorageWarning&&<div className="error-box" role="alert"><Icon name="alert"/>{guideStorageWarning}<button className="icon-button" onClick={()=>setGuideStorageWarning('')} aria-label="Cerrar aviso de guía"><Icon name="close"/></button></div>}
         {connection==='checking'&&<p className="connection-banner" role="status">Comprobando conexión de la demo…</p>}
         {connection==='unavailable'&&<div className="error-box" role="alert"><Icon name="alert"/> El backend no está disponible. No se simulará localmente de forma automática.<button className="secondary-button" onClick={()=>void checkConnection()}>Comprobar conexión</button></div>}
-        {connection==='connected'&&<div className="connection-banner" role="status"><Icon name="shield"/> Demo conectada · historial guardado en el servidor · sin envío a redes{mediaConnected?' · subida privada activa':''}{queueConnected?' · cola durable activa':''}</div>}
+        {realConnections&&<div className="connection-banner" role="status"><Icon name="shield"/> Prueba de conexiones oficiales. Todavía no se envían videos a redes.</div>}
+        {!realConnections&&connection==='connected'&&<div className="connection-banner" role="status"><Icon name="shield"/> Demo conectada · historial guardado en el servidor · sin envío a redes{mediaConnected?' · subida privada activa':''}{queueConnected?' · cola durable activa':''}</div>}
         {submitting&&<p role="status">{mediaPhase||'Procesando simulación en el servidor…'}</p>}
         {serverError&&<div className="error-box" role="alert"><Icon name="alert"/>{serverError}</div>}
         {pendingDemo&&<button className="secondary-button" disabled={submitting} onClick={()=>void retryConnected()}>Reintentar misma solicitud</button>}
@@ -372,7 +375,7 @@ function SocialPublish({identity,onLogout,onSessionChanged}:{identity?:Identity;
               {connection==='local'&&<><label className="scenario-label" htmlFor="scenario">Escenario de prueba</label><select id="scenario" value={scenario} onChange={e=>setScenario(e.target.value as Scenario)}><option value="success">Flujo exitoso</option><option value="partial">Error de Facebook recuperable</option><option value="uncertain">Resultado de Instagram incierto</option></select></>}
               {queueConnected&&<><label className="scenario-label" htmlFor="queue-scenario">Escenario del worker (demo)</label><select id="queue-scenario" value={queueScenario} onChange={e=>setQueueScenario(e.target.value as QueueScenario)}><option value="success">Flujo exitoso</option><option value="transient_fb">Facebook: fallo temporal y recuperación</option><option value="uncertain_ig">Instagram: resultado incierto</option><option value="exhausted_fb">Facebook: intentos agotados</option></select></>}
               {attempted&&errors.length>0&&<ul className="validation-list" role="alert">{errors.map(e=><li key={e}>{e}</li>)}</ul>}
-              <button className="primary-button full" onClick={openReview} disabled={loadingMedia||submitting||!!pendingDemo||connection==='checking'||connection==='unavailable'}><Icon name="eye"/> Revisar publicación <Icon name="arrow"/></button><p className="summary-hint"><Icon name="shield"/> Verás una confirmación antes de simular.</p></section>
+              <button className="primary-button full" onClick={openReview} disabled={realConnections||loadingMedia||submitting||!!pendingDemo||connection==='checking'||connection==='unavailable'}><Icon name="eye"/> Revisar publicación <Icon name="arrow"/></button><p className="summary-hint"><Icon name="shield"/> Verás una confirmación antes de simular.</p></section>
             </div>
           </fieldset>
         </>}
@@ -389,8 +392,9 @@ function SocialPublish({identity,onLogout,onSessionChanged}:{identity?:Identity;
           })}</div>}
           </section>
         </>}
-        {section==='metrics'&&<MetricsDashboard history={connection==='local'?history:[]} selectedBatchId={metricBatchId} onSelectBatch={setMetricBatchId} onAccounts={()=>navigate('accounts')}/>}
-        {section==='accounts'&&<><OAuthAccounts workspaceId={identity?.workspaceId} onSessionChanged={onSessionChanged}/>{mediaConnected&&identity&&<PrivateMediaLibrary workspaceId={identity.workspaceId} onSessionChanged={onSessionChanged}/>}</>}
+        {section==='metrics'&&realConnections&&<div className="card accounts-intro">Las métricas de cuentas reales todavía no están habilitadas.</div>}
+        {section==='metrics'&&!realConnections&&<MetricsDashboard history={connection==='local'?history:[]} selectedBatchId={metricBatchId} onSelectBatch={setMetricBatchId} onAccounts={()=>navigate('accounts')}/>}
+        {section==='accounts'&&<>{realConnections?<RealOAuthAccounts onSessionChanged={onSessionChanged}/>:<OAuthAccounts workspaceId={identity?.workspaceId} onSessionChanged={onSessionChanged}/>}{mediaConnected&&identity&&<PrivateMediaLibrary workspaceId={identity.workspaceId} onSessionChanged={onSessionChanged}/>}</>}
         <footer className="page-footer"><span>SocialPublish Studio <span className="dot-sep">·</span> v0.1</span><span><Icon name="shield"/> Nada se publica en redes desde esta demo.</span></footer>
       </div>
     </main>

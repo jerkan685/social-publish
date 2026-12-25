@@ -51,6 +51,8 @@ jobs:
         run: npm run test:browser
       - name: Browser QA (connected local demo API)
         run: npm run test:connected
+      - name: HTTPS account panel trial (synthetic providers)
+        run: npm --prefix apps/web run test:mvp:browser
 
   postgres-integration:
     runs-on: ubuntu-latest
