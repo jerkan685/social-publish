@@ -48,3 +48,5 @@ Exportación conservadora seleccionada por producto: MP4 H.264 + AAC, vertical 9
 ## Validación real
 
 Cada conector necesita una cuenta de prueba autorizada, credenciales de un App ID del propietario, permisos/revisión requeridos y video propio aprobado para el ensayo. Ningún conector real fue probado aún. No meter secretos en GitHub. Antes de habilitar publicaciones externas, validar cada ruta con sandbox/permisos de prueba y capturar IDs/estados sin datos sensibles.
+
+Los [conectores HTTPS independientes y almacén cifrado de Instagram/Facebook](META-OAUTH-PERSISTENCE.md) ya tienen componentes locales probados; no habilitan publicación ni prueban permisos externos.
