@@ -23,3 +23,9 @@ Fuentes: [Meta Graph v27 Page Video Reels](https://developers.facebook.com/docs/
 ## Pendiente antes de activar
 
 Cola de publicación separada de la demo, acceso a credenciales ligado al ID/revisión de la conexión y al workspace, medio verificado por descriptor, grant temporal autorizado para Instagram, persistencia cifrada del upload URL, consentimiento explícito (incluyendo modalidad TikTok y disclosure IA) por destino, leases y checkpoints, polling/reconciliación, controles de cuotas y aprobación de apps. Nunca ejecutar estos clientes desde tests reales ni desde el sandbox local.
+
+## Checkpoints y cola separada
+
+Se agregó un ejecutor de fases que avanza un solo paso por llamada, sin resolver automáticamente estados ambiguos. La migración 008 y el store de cola real se mantienen separados de los datos simulados. Cada trabajo guarda el ID/revisión exactos de conexión, snapshot de contenido/modo/disclosure, consentimiento en servidor, lease, eventos y checkpoint cifrado mediante AES-GCM con AAD de tenant/job/revisión. Un lease vencido termina en resultado incierto; no vuelve a encolarse automáticamente. La transacción de creación valida medio H.264 y conexión seleccionada, aplica idempotencia, y trata cada plataforma independientemente. El DTO público no expone ni la credencial ni URL de upload. La integración PostgreSQL se ejecuta en una base dedicada con cuentas/grants sintéticos; no invoca redes.
+
+Próxima integración: conectar el worker real a esta cola con adquisición de credenciales por ID/revisión, media verificada y grant temporal Instagram; exponer endpoints HTTPS solo bajo consentimiento y conectar el compositor. Ninguno se habilita en la prueba de conexiones.
