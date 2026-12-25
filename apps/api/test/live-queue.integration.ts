@@ -12,7 +12,7 @@ before(async()=>{
  const noNetwork=async()=>{assert.fail('no provider calls in live queue integration');};const ig=new InstagramOAuthClient({clientId:'10',clientSecret:password,redirectUri:origin+'/oauth/callback/instagram'},noNetwork),fb=new FacebookOAuthClient({clientId:'20',clientSecret:password,redirectUri:origin+'/oauth/callback/facebook'},noNetwork),tt=new TikTokOAuthClient({clientKey:'fixture-key',clientSecret:password,redirectUri:origin+'/oauth/callback/tiktok'},noNetwork);
  const mv=new MetaCredentialVault(new Map([[1,randomBytes(32)]]),1),tv=new ProviderCredentialVault(new Map([[1,randomBytes(32)]]),1);meta=await openMetaOAuthStore(config,mv,{instagram:ig,facebook:fb});tiktok=await openTikTokOAuthStore(config,tv,tt);
  db=new Pool(config);const w=alice.identity.workspaceId,u=alice.identity.userId,now=Date.now(),igConfig=ig.configurationIdentity(),fbConfig=fb.configurationIdentity();
- const igEnvelope=mv.seal({workspaceId:w,id:igId,revision:1,purpose:'instagram_connection',configurationIdentity:igConfig},{version:1,provider:'instagram',appScopedUserId:'10',accountId:'20',username:'fixture',accountType:'business',accessToken:password,scopes:['instagram_business_basic','instagram_business_content_publish'],issuedAt:now-1000,accessExpiresAt:now+3600000},validateInstagramCredential);
+ const igEnvelope=mv.seal({workspaceId:w,id:igId,revision:1,purpose:'instagram_connection',configurationIdentity:igConfig},{version:1,provider:'instagram',appScopedUserId:'10',accountId:'20',username:'fixture',accountType:'business',accessToken:password,scopes:['instagram_business_basic','instagram_business_content_publish'],issuedAt:now-59*86400_000,accessExpiresAt:now+3600000},validateInstagramCredential);
  const fbEnvelope=mv.seal({workspaceId:w,id:fbId,revision:1,purpose:'facebook_page',configurationIdentity:fbConfig},{version:1,provider:'facebook',userId:'10',pageId:'30',pageAccessToken:password,scopes:['pages_show_list','pages_read_engagement','pages_manage_posts'],expiresAt:now+3600000,dataAccessExpiresAt:now+3600000,configurationIdentity:fbConfig},validateFacebookPageCredential);
  for(const [p,id,configuration,envelope] of [['instagram',igId,igConfig,igEnvelope],['facebook',fbId,fbConfig,fbEnvelope]] as const)await db.query("INSERT INTO sp_provider_meta_connections(workspace_id,owner_id,provider,id,revision,configuration_identity,state,envelope) VALUES($1,$2,$3,$4,1,$5,'active',$6)",[w,u,p,id,configuration,JSON.stringify(envelope)]);
  const ttEnvelope=tv.seal({workspaceId:w,connectionId:ttId,revision:1},{openId:'fixture',accessToken:password,refreshToken:randomBytes(24).toString('hex'),scopes:['user.info.basic','video.upload'],accessExpiresAt:now+3600000,refreshExpiresAt:now+7200000});
@@ -57,4 +57,14 @@ test('full durable worker: actual FFprobe file and three account-bound checkpoin
   assert.equal(steps,12);const finished=await queue.get(alice.identity,result.id);assert.deepEqual(finished.jobs.map(j=>[j.platform,j.stage,j.outcome]),[['facebook','completed','published'],['instagram','completed','published'],['tiktok','completed','draft_ready']]);
   assert(grantToken);await assert.rejects(queue.grant(grantToken));assert(!JSON.stringify(finished).includes(grantToken));assert(await queue.byKey(alice.identity,(await db.query('SELECT request_key FROM sp_live_batches WHERE id=$1',[result.id])).rows[0].request_key));
  }finally{await privateMedia.close();await new Promise(r=>{validator.once('exit',r);validator.kill();});await rm(temp,{recursive:true,force:true});}
+});
+
+test('AUTH-04 scheduler defers renewal while an approved job holds that connection revision',async()=>{
+ const batch=await queue.create(alice.identity,key(),input([target('instagram',igId)]),media);
+ assert.equal(batch.jobs[0].stage,'initialize');
+ const prior=Date.now(),result=await meta.renewDue('instagram',8,new AbortController().signal);
+ assert.deepEqual(result,{checked:1,errors:0}); // fixture provider fails on any network use
+ const row=(await db.query('SELECT state,revision,renewal_due_at FROM sp_provider_meta_connections WHERE id=$1',[igId])).rows[0];
+ assert.equal(row.state,'active');assert.equal(row.revision,1);assert(row.renewal_due_at.getTime()>prior+30_000);
+ assert.equal((await queue.get(alice.identity,batch.id)).jobs[0].stage,'initialize');
 });

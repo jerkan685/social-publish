@@ -23,3 +23,5 @@ demo-db-password
 demo-api-key
 
 demo-oauth-vault-key
+
+social-rate-limit-key

@@ -40,3 +40,24 @@ test('AX-10 actual killed claimant: real PostgreSQL lease expires and no second 
   assert.equal((await other.refreshIfDue(alice.identity,alice.token)).state,'refreshing');await sleep(remaining+100);assert.equal((await other.refreshIfDue(alice.identity,alice.token)).state,'uncertain');assert.equal(calls,before);
  }finally{if(child.exitCode===null&&child.signalCode===null)child.kill('SIGKILL');}
 });
+
+test('AX-10 unattended renewal persists rotated refresh token across workers without login',async()=>{
+ await connect();const sig=new AbortController().signal,prior=calls;
+ const before=(await db.query('SELECT id,revision FROM sp_provider_tiktok_connections WHERE workspace_id=$1',[alice.identity.workspaceId])).rows[0];
+ await auth.logout(alice.token);
+ const outcomes=await Promise.all(Array.from({length:8},(_,i)=>(i%2?store:other).renewDue(8,sig)));assert(outcomes.every(r=>r.errors===0));
+ const row=(await db.query('SELECT * FROM sp_provider_tiktok_connections WHERE workspace_id=$1',[alice.identity.workspaceId])).rows[0];
+ assert.equal(row.id,before.id);assert.equal(row.revision,before.revision+1);assert.equal(calls,prior+1);
+ assert.equal(vault.open({workspaceId:alice.identity.workspaceId,connectionId:row.id,revision:row.revision},row.envelope).refreshToken,'fixture-refresh-'+calls);
+ assert(row.renewal_due_at.getTime()>Date.now()+20*60_000);
+ assert.equal((await other.renewDue(8,sig)).checked,0);assert.equal(calls,prior+1);
+ alice=await auth.login({email:'tt-alice@example.test',password:'synthetic-password-only'},null);
+});
+test('AX-11 unattended rejection is terminal and does not retry even after restart',async()=>{
+ await connect();mode='invalid';const sig=new AbortController().signal,prior=calls;
+ try{assert.equal((await store.renewDue(8,sig)).errors,1);assert.equal((await store.inspect(alice.identity,alice.token)).state,'reconnect_required');const restarted=await openTikTokOAuthStore(config,vault,client);try{assert.equal((await restarted.renewDue(8,sig)).checked,0);}finally{await restarted.close();}assert.equal(calls,prior+1);}finally{mode='success';}
+});
+test('AX-10 unattended ambiguous result freezes old credential and never repeats rotation',async()=>{
+ await connect();mode='ambiguous';const sig=new AbortController().signal,prior=calls;
+ try{assert.equal((await store.renewDue(8,sig)).errors,1);assert.equal((await other.inspect(alice.identity,alice.token)).state,'uncertain');assert.equal((await other.renewDue(8,sig)).checked,0);assert.equal(calls,prior+1);}finally{mode='success';}
+});

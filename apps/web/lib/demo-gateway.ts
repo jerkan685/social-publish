@@ -54,6 +54,12 @@ export function sessionCookie(request:Request):string|undefined{
  return validToken(value)?value:undefined;
 }
 function authEnabled(){const mode=process.env.SOCIAL_AUTH_MODE??'off';if(mode!=='off'&&mode!=='local')throw new Error('Invalid auth mode');return mode==='local';}
+function accountSecurityEnabled(){
+ const mode=process.env.SOCIAL_ACCOUNT_SECURITY_MODE??'off';
+ if(mode==='off')return false;
+ if(mode!=='verified'||!authEnabled())throw new Error('Invalid account security mode');
+ return true;
+}
 function sessionHeaders(request:Request):Record<string,string>{
  if(!authEnabled())return {};
  const token=sessionCookie(request),workspace=request.headers.get('x-social-workspace-view');
@@ -65,15 +71,21 @@ export async function auth(request:Request,action:'session'|'register'|'login'|'
  if(!trustedBrowser(request))return fail('FORBIDDEN_HOST',403);
  try{
   if(!authEnabled())return action==='session'&&!mvpOrigin()?json({mode:'off'}):fail('NOT_FOUND',404);
-  if(mvpOrigin()&&action==='register')return fail('NOT_FOUND',404);
+  if((mvpOrigin()||accountSecurityEnabled())&&action==='register')return fail('NOT_FOUND',404);
   const config=gatewayConfig(process.env);if(!config)return fail('AUTH_UNAVAILABLE',503);
   const token=sessionCookie(request),headers:Record<string,string>=token?{'X-Social-Session':token}:{};
   if(action==='session'){
-   if(!token)return json({mode:'local',identity:null,...(mvpOrigin()?{realConnections:true}:{})});
+   let securityView={};
+   if(accountSecurityEnabled()){
+    const security=await fetchApi(config,'/v1/demo/auth/config');
+    if(!security.ok||JSON.parse(await boundedText(security.body,MAX_RESPONSE))?.accountSecurity!==true)return fail('AUTH_UNAVAILABLE',503);
+    securityView={accountSecurity:true};
+   }
+   if(!token)return json({mode:'local',identity:null,...(mvpOrigin()?{realConnections:true}:{}),...securityView});
    const r=await fetchApi(config,'/v1/demo/auth/session',{headers});
-   if(r.status===401)return json({mode:'local',identity:null,...(mvpOrigin()?{realConnections:true}:{})});
+   if(r.status===401)return json({mode:'local',identity:null,...(mvpOrigin()?{realConnections:true}:{}),...securityView});
    if(!r.ok)return fail('AUTH_UNAVAILABLE',503);
-   return json({mode:'local',identity:decodeIdentity(JSON.parse(await boundedText(r.body,MAX_RESPONSE))),...(mvpOrigin()?{realConnections:true}:{})});
+   return json({mode:'local',identity:decodeIdentity(JSON.parse(await boundedText(r.body,MAX_RESPONSE))),...(mvpOrigin()?{realConnections:true}:{}),...securityView});
   }
   if(action==='logout'){const workspace=request.headers.get('x-social-workspace-view');if(!token||!isDemoId(workspace))return fail('AUTH_REQUIRED',401);headers['X-Social-Workspace-View']=workspace;}
   const type=request.headers.get('content-type')??'',encoding=request.headers.get('content-encoding');
@@ -89,6 +101,34 @@ export async function auth(request:Request,action:'session'|'register'|'login'|'
   if(action==='logout'){if(raw?.ok!==true)return fail('AUTH_UNAVAILABLE',503);return authCookie(json({ok:true}));}
   if(!validToken(raw?.token)||typeof raw.expiresAt!=='string'||!Number.isFinite(Date.parse(raw.expiresAt)))return fail('AUTH_UNAVAILABLE',503);
   return authCookie(json({mode:'local',identity:decodeIdentity(raw.identity)},action==='register'?201:200),raw.token);
+ }catch{return fail('AUTH_UNAVAILABLE',503);}
+}
+const accountActions=['account-register','verification-request','password-request','verify-email','reset-password'] as const;
+export function accountActionKind(value:unknown):value is typeof accountActions[number]{return typeof value==='string'&&accountActions.includes(value as typeof accountActions[number]);}
+export async function accountAction(request:Request,action:unknown){
+ if(!trustedBrowser(request))return fail('FORBIDDEN_HOST',403);
+ try{
+  if(!accountSecurityEnabled()||!accountActionKind(action)||(action==='account-register'&&mvpOrigin()))return fail('NOT_FOUND',404);
+  const config=gatewayConfig(process.env);if(!config)return fail('AUTH_UNAVAILABLE',503);
+  if(request.method!=='POST'||new URL(request.url).search)return fail('AUTH_INVALID',400);
+  const type=request.headers.get('content-type')??'',encoding=request.headers.get('content-encoding');
+  if(!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(type)||(encoding!==null&&encoding.toLowerCase()!=='identity'))return fail('UNSUPPORTED_MEDIA_TYPE',415);
+  const declared=request.headers.get('content-length');if(declared!==null&&(!/^\d+$/.test(declared)||Number(declared)>4096))return fail('PAYLOAD_TOO_LARGE',413);
+  let body:string;try{body=await boundedText(request.body,4096);}catch{return fail('PAYLOAD_TOO_LARGE',413);}
+  try{JSON.parse(body);}catch{return fail('AUTH_INVALID',400);}
+  const response=await fetchApi(config,'/v1/demo/auth/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body});
+  const raw=JSON.parse(await boundedText(response.body,MAX_RESPONSE));
+  if(!response.ok){
+   const code=raw?.error?.code;
+   if((response.status===400&&code==='AUTH_INVALID')||(response.status===429&&code==='AUTH_LIMIT'))return fail(code,response.status);
+   return fail('AUTH_UNAVAILABLE',503);
+  }
+  if(raw?.ok!==true)return fail('AUTH_UNAVAILABLE',503);
+  const status=action.endsWith('request')||action==='account-register'?202:200;
+  const result=json({ok:true},status);
+  // Reset revokes the target account's sessions at the DB. Drop the browser's
+  // current cookie too, so a subsequent login always begins with a new token.
+  return action==='reset-password'?authCookie(result):result;
  }catch{return fail('AUTH_UNAVAILABLE',503);}
 }
 const knownErrors:Record<number,string[]>={

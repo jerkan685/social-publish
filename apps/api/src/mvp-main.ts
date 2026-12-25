@@ -1,7 +1,10 @@
-// Opt-in HTTPS connection trial. No publication worker or sandbox account issuer.
+// Opt-in private HTTPS connection/publication trial. Never a public account issuer.
 import {readFileSync,statSync} from 'node:fs';
 import {openPostgresStore,postgresConfig} from './postgres-store.ts';
 import {openAuthStore} from './auth-store.ts';
+import {accountSecurityConfig} from './account-security.ts';
+import {openIngressQuota,quotaKeyFile} from './ingress-rate-limit.ts';
+import {runOAuthRenewalWorker} from './oauth-renewal.ts';
 import {openMetaOAuthStore,type MetaProvider} from './meta-oauth-store.ts';
 import {openTikTokOAuthStore} from './tiktok-oauth-store.ts';
 import {MetaCredentialVault} from './meta-credential-vault.ts';
@@ -25,10 +28,13 @@ const close:Array<()=>Promise<unknown>>=[];
 try{
  const mode=process.env.SOCIAL_MVP_MODE;if(mode!=='connections'&&mode!=='publish_trial')throw new Error('Explicit opt-in required');
  const origin=mvpOrigin(process.env.SOCIAL_MVP_ORIGIN??'');
+ const renewal=process.env.SOCIAL_OAUTH_RENEWAL??'off';if(renewal!=='off'&&renewal!=='enabled')throw new Error('Invalid renewal mode');
+ const rateKey=quotaKeyFile(process.env.SOCIAL_RATE_LIMIT_KEY_FILE);
  const providers=(process.env.SOCIAL_MVP_PROVIDERS??'').split(',');
  if(!providers.length||new Set(providers).size!==providers.length||providers.some(p=>!['instagram','facebook','tiktok'].includes(p)))throw new Error('Invalid providers');
  const pg=postgresConfig(process.env),base=await openPostgresStore(pg);close.push(()=>base.close());
- const auth=await openAuthStore(pg);close.push(()=>auth.close());
+ const auth=await openAuthStore(pg,accountSecurityConfig(process.env));close.push(()=>auth.close());
+ const quota=await openIngressQuota(pg,rateKey);close.push(()=>quota.close());
  const enabled=providers.filter((p):p is MetaProvider=>p==='instagram'||p==='facebook');
  const meta=enabled.length?await openMetaOAuthStore(pg,new MetaCredentialVault(keyring('SOCIAL_META_VAULT_FILE'),1),{
  ...(enabled.includes('instagram')?{instagram:new InstagramOAuthClient({clientId:process.env.SOCIAL_INSTAGRAM_CLIENT_ID??'',clientSecret:secret('SOCIAL_INSTAGRAM_SECRET_FILE'),redirectUri:origin+'/oauth/callback/instagram'})}:{}),
@@ -43,13 +49,19 @@ try{
   if(!meta||enabled.length!==2||!tiktok)throw new Error('All three providers required for publish trial');
   const root=mediaConfig(process.env);if(!root)throw new Error('Private media required');
   const media=new LocalMediaStore(root),queue=await openLiveQueueStore(pg,new LiveCheckpointVault(keyring('SOCIAL_LIVE_CHECKPOINT_KEY_FILE').get(1)!));close.push(()=>queue.close());
-  live={api:createLiveHttp(origin,{auth,queue,media,meta,tiktok}),grant:createLiveMediaGrant(queue,media)};
+  live={api:createLiveHttp(origin,{auth,queue,media,meta,tiktok,quota}),grant:createLiveMediaGrant(queue,media)};
   worker={queue,media,meta,tiktok,origin,clients:{instagram:new InstagramReelClient(origin),facebook:new FacebookReelClient(secret('SOCIAL_FACEBOOK_SECRET_FILE')),tiktok:new TikTokDraftClient()}};
  }
- const server=createMvpHttpsServer({key:file('SOCIAL_TLS_KEY_FILE',65536),cert:file('SOCIAL_TLS_CERT_FILE',65536)},origin,auth,{meta,enabled,tiktok},3000,live);
+ const server=createMvpHttpsServer({key:file('SOCIAL_TLS_KEY_FILE',65536),cert:file('SOCIAL_TLS_CERT_FILE',65536)},origin,auth,{meta,enabled,tiktok},3000,live,quota);
  await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',resolve);});
- const running=worker?runLiveWorker(worker,controller.signal):Promise.resolve();
- const stop=()=>{controller.abort();server.close();void running.finally(()=>Promise.allSettled(close.map(fn=>fn())));};
+ const running=Promise.allSettled([...(worker?[runLiveWorker(worker,controller.signal)]:[]),...(renewal==='enabled'?[runOAuthRenewalWorker(meta,enabled,tiktok,controller.signal)]:[])]);
+ let stopping=false;
+ const stop=()=>{if(stopping)return;stopping=true;controller.abort();
+  const stopped=new Promise<void>(resolve=>server.close(()=>resolve()));
+  // Finish the already-authorized in-flight worker phase and TLS requests
+  // before releasing shared credential/queue/quota pools.
+  void Promise.allSettled([running,stopped]).then(()=>Promise.allSettled(close.map(fn=>fn())));
+ };
  process.once('SIGINT',stop);process.once('SIGTERM',stop);
  console.log(mode==='publish_trial'?'SocialPublish HTTPS: prueba privada de publicación autorizada.':'SocialPublish HTTPS: prueba de conexiones, publicación real deshabilitada.');
 }catch{await Promise.allSettled(close.map(fn=>fn()));console.error('No se inició el ingreso HTTPS. Revisá archivos, configuración y base de datos.');process.exitCode=1;}

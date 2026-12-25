@@ -106,6 +106,7 @@ class DemoService implements OnModuleDestroy {
   async enqueue(body:unknown,key:unknown,token:unknown,expected:unknown){if(typeof key!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(key)||!object(body))invalid();const {store,who}=await this.queueContext(token,expected);const {scenario,...rest}=body;const request=parseRequest(rest,who.workspaceId);try{return await store.create(who,request,key,scenario,this.requireMedia());}catch(e){if(e instanceof DomainError){if(e.code==='IDEMPOTENCY_CONFLICT')throw new DemoHttpError('IDEMPOTENCY_CONFLICT',409);invalid();}throw e;}}
   requireMedia(){if(!this.media||!this.auth)throw new DemoHttpError('NOT_FOUND',404);return this.media;}
   requireAuth(){if(!this.auth)throw new DemoHttpError('NOT_FOUND',404);return this.auth;}
+  requireAccountSecurity(){const auth=this.requireAuth();if(!auth.accountSecurityEnabled)throw new DemoHttpError('NOT_FOUND',404);return auth;}
   async create(body:unknown,key:unknown,token:unknown,expected:unknown){
     if(this.queue){await this.workspace(token,expected);throw new QueueError('QUEUE_REQUIRED');}
     if(typeof key!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(key))invalid();
@@ -136,6 +137,12 @@ class DemoController {
   @Get('demo/publications') list(@Query('limit') limit:unknown,@Query('cursor') cursor:unknown,@Headers('x-social-session') token:unknown,@Headers('x-social-workspace-view') expected:unknown){return this.service.list(limit,cursor,token,expected);}
   @Get('demo/publications/:id') find(@Param('id') id:string,@Headers('x-social-session') token:unknown,@Headers('x-social-workspace-view') expected:unknown){return this.service.find(id,token,expected);}
   @Post('demo/auth/register') @HttpCode(201) register(@Body() body:unknown,@Headers('x-social-session') token:unknown){return this.service.requireAuth().register(body,token);}
+  @Get('demo/auth/config') accountConfig(){return {accountSecurity:this.service.requireAuth().accountSecurityEnabled};}
+  @Post('demo/auth/account-register') @HttpCode(202) accountRegister(@Body() body:unknown){return this.service.requireAccountSecurity().registerVerified(body);}
+  @Post('demo/auth/verification-request') @HttpCode(202) verificationRequest(@Body() body:unknown){return this.service.requireAccountSecurity().requestAccountAction(body,'verify');}
+  @Post('demo/auth/password-request') @HttpCode(202) passwordRequest(@Body() body:unknown){return this.service.requireAccountSecurity().requestAccountAction(body,'reset');}
+  @Post('demo/auth/verify-email') @HttpCode(200) verifyEmail(@Body() body:unknown){return this.service.requireAccountSecurity().consumeAccountAction(body,'verify');}
+  @Post('demo/auth/reset-password') @HttpCode(200) resetPassword(@Body() body:unknown){return this.service.requireAccountSecurity().consumeAccountAction(body,'reset');}
   @Post('demo/auth/login') @HttpCode(200) login(@Body() body:unknown,@Headers('x-social-session') token:unknown){return this.service.requireAuth().login(body,token);}
   @Get('demo/auth/session') session(@Headers('x-social-session') token:unknown){return this.service.requireAuth().session(token);}
   @Post('demo/auth/logout') @HttpCode(200) async logout(@Headers('x-social-session') token:unknown,@Headers('x-social-workspace-view') expected:unknown){await this.service.workspace(token,expected);await this.service.requireAuth().logout(token);return {ok:true};}

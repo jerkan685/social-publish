@@ -14,7 +14,9 @@
     "test:queue:postgres": "npm run build && node --test dist/apps/api/test/queue.integration.js",
     "test:tiktok:postgres": "npm run build && node --test dist/apps/api/test/tiktok-store.integration.js",
     "test:tiktok:https": "npm run build && node --test dist/apps/api/test/tiktok-https.integration.js",
-    "test:live:postgres": "npm run build && node --test dist/apps/api/test/live-queue.integration.js"
+    "test:live:postgres": "npm run build && node --test dist/apps/api/test/live-queue.integration.js",
+    "test:ingress:postgres": "npm run build && node --test dist/apps/api/test/ingress-rate-limit.integration.js",
+    "test:account:postgres": "npm run build && node --test dist/apps/api/test/account-security.integration.js"
   },
   "type": "module",
   "private": true,

@@ -16,7 +16,8 @@
     "test:media:browser": "node --test tests/media-browser.test.mjs",
     "test:queue:browser": "node --test tests/queue-browser.test.mjs",
     "test:tiktok:https:browser": "node --test tests/tiktok-https-browser.test.mjs",
-    "test:mvp:browser": "node --test tests/mvp-panel-browser.test.mjs"
+    "test:mvp:browser": "node --test tests/mvp-panel-browser.test.mjs",
+    "test:account:browser": "node --test tests/account-browser.test.mjs"
   },
   "engines": {
     "node": ">=24"
