@@ -1,4 +1,5 @@
 import {isIP} from 'node:net';
+import {createHash} from 'node:crypto';
 import {authorizationUrl,hasRequiredScopes,OAUTH_PROFILES} from '../../../packages/domain/src/oauth.ts';
 
 const TOKEN_URL=OAUTH_PROFILES.tiktok.token;
@@ -27,7 +28,7 @@ function configValue(config:Config):Config{
   const u=new URL(config.redirectUri);
   if(config.redirectUri.length>=512||u.href!==config.redirectUri||u.port||isIP(u.hostname.replace(/^\[|\]$/g,''))||!u.hostname.includes('.')||/\.(local|internal|localhost)$/i.test(u.hostname)||!bounded(config.clientSecret,512))throw new Error();
   authorizationUrl('tiktok',config.clientKey,config.redirectUri,'0'.repeat(64));
-  return Object.freeze({...config});
+  return Object.freeze({clientKey:config.clientKey,clientSecret:config.clientSecret,redirectUri:config.redirectUri});
  }catch{throw new TikTokOAuthError('invalid_configuration');}
 }
 async function boundedBody(response:Response):Promise<string>{
@@ -55,6 +56,11 @@ export class TikTokOAuthClient {
  constructor(config:Config,private readonly send:Fetcher=fetch,private readonly now:()=>number=Date.now,private readonly timeoutMs=10_000){
   this.#config=configValue(config);
   if(!Number.isSafeInteger(timeoutMs)||timeoutMs<1||timeoutMs>30_000)throw new TikTokOAuthError('invalid_configuration');
+ }
+ /** Identity of public app configuration only; never includes a secret, token or authorization URL. */
+ configurationFingerprint():string{
+  const {clientKey,redirectUri}=this.#config;
+  return createHash('sha256').update(JSON.stringify([clientKey,redirectUri]),'utf8').digest('hex');
  }
  authorization(state:string):URL{
   try{return authorizationUrl('tiktok',this.#config.clientKey,this.#config.redirectUri,state);}catch{throw new TikTokOAuthError('invalid_callback');}

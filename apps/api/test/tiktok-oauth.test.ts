@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {randomBytes,randomUUID} from 'node:crypto';
+import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import {TikTokOAuthClient,TikTokOAuthError,completeTikTokCallback,validateTikTokCredential,type TikTokCredential,type TikTokOAuthFailure} from '../src/tiktok-oauth-client.ts';
 import {ProviderCredentialVault} from '../src/provider-credential-vault.ts';
 
@@ -157,4 +157,13 @@ test('AUTH-04 very short-lived grant expired while response was in flight is not
  let now=NOW;
  const {client,calls}=setup(()=>{now+=2000;return json({...token(),expires_in:1});},()=>now);
  await assert.rejects(client.exchange(code),error('outcome_unknown'));assert.equal(calls.length,1);
+});
+
+// SEC-01: configuration fingerprint is an identity of public app configuration, not a password hash.
+test('configuration fingerprint uses only canonical public client identity; secret rotation leaves it unchanged',()=>{
+ const fake=()=>{throw Error('no network');},expected=createHash('sha256').update(JSON.stringify([cfg.clientKey,cfg.redirectUri]),'utf8').digest('hex');
+ const first=new TikTokOAuthClient(cfg,fake);assert.equal(first.configurationFingerprint(),expected);
+ assert.equal(new TikTokOAuthClient({...cfg,clientSecret:randomBytes(32).toString('hex')},fake).configurationFingerprint(),expected);
+ assert.notEqual(new TikTokOAuthClient({...cfg,clientKey:'other-fixture'},fake).configurationFingerprint(),expected);
+ assert.notEqual(new TikTokOAuthClient({...cfg,redirectUri:'https://other.example.test/oauth/callback/tiktok'},fake).configurationFingerprint(),expected);
 });

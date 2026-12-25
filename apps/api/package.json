@@ -10,7 +10,8 @@
     "test:auth:postgres": "npm run build && node --test dist/apps/api/test/auth.integration.js",
     "test:oauth:postgres": "npm run build && node --test dist/apps/api/test/oauth.integration.js",
     "test:media:postgres": "npm run build && node --test dist/apps/api/test/media.integration.js",
-    "test:queue:postgres": "npm run build && node --test dist/apps/api/test/queue.integration.js"
+    "test:queue:postgres": "npm run build && node --test dist/apps/api/test/queue.integration.js",
+    "test:tiktok:postgres": "npm run build && node --test dist/apps/api/test/tiktok-store.integration.js"
   },
   "type": "module",
   "private": true,
