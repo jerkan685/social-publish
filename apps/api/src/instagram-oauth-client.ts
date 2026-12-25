@@ -1,5 +1,5 @@
 import {isIP} from 'node:net';
-import {createHash} from 'node:crypto';
+import {metaConfigurationIdentity} from './meta-config-identity.ts';
 import {hasRequiredScopes,OAUTH_PROFILES} from '../../../packages/domain/src/oauth.ts';
 
 const AUTH='https://www.instagram.com/oauth/authorize',SHORT='https://api.instagram.com/oauth/access_token',LONG='https://graph.instagram.com/access_token',REFRESH='https://graph.instagram.com/refresh_access_token',ME='https://graph.instagram.com/v27.0/me';
@@ -28,6 +28,7 @@ function configValue(c:Config):Config{
   if(!id(c.clientId)||!bounded(c.clientSecret,512)||c.redirectUri.length>=512||url.href!==c.redirectUri)throw new Error();
   if(url.protocol!=='https:'||url.port||url.pathname!=='/oauth/callback/instagram'||url.search||url.hash)throw new Error();
   if(isIP(url.hostname.replace(/^\[|\]$/g,''))||!url.hostname.includes('.')||url.hostname.endsWith('.')||/\.(local|internal|localhost)$/i.test(url.hostname))throw new Error();
+  metaConfigurationIdentity('instagram',c.clientId,c.redirectUri);
   return Object.freeze({clientId:c.clientId,clientSecret:c.clientSecret,redirectUri:c.redirectUri});
  }catch{throw new InstagramOAuthError('invalid_configuration');}
 }
@@ -69,7 +70,7 @@ export class InstagramOAuthClient{
  constructor(config:Config,private readonly send:Fetcher=fetch,private readonly now:()=>number=Date.now,private readonly timeoutMs=10_000){
   this.#config=configValue(config);if(!Number.isSafeInteger(timeoutMs)||timeoutMs<1||timeoutMs>30_000)throw new InstagramOAuthError('invalid_configuration');
  }
- configurationFingerprint():string{const {clientId,redirectUri}=this.#config;return createHash('sha256').update(JSON.stringify([clientId,redirectUri]),'utf8').digest('hex');}
+ configurationIdentity():string{return metaConfigurationIdentity('instagram',this.#config.clientId,this.#config.redirectUri);}
  registeredRedirectUri(){return this.#config.redirectUri;}
  authorization(state:string):URL{
   if(!statePattern.test(state))throw new InstagramOAuthError('invalid_callback');

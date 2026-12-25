@@ -42,3 +42,6 @@ El emisor de sesión del futuro despliegue debe emitir `__Host-sp-session; Secur
 ## Pendiente para producción
 
 Montaje unificado con el dashboard y autenticación productiva (issuer de cookie, alta/recuperación de cuenta, limitación compartida, verificación de correo, roles/RLS según alcance), secretos y dominio HTTPS, revisión de app/Advanced Access y pruebas con cuentas autorizadas. Implementar revocación remota correcta y eventos, workers de envío y reconciliación, API de métricas, validación final de publicación y almacenamiento productivo. No confundir conectores OAuth probados con un producto ya habilitado por Meta.
+
+### Public configuration identity
+The binding uses the exact provider, numeric app ID and canonical public HTTPS hostname (the callback path is fixed by provider). It is not a password hash; no client secret or token enters this value. Secret rotation preserves the binding; changing provider, app ID or registered host invalidates it. The unpublished migration 007 uses this identity directly while one-time state, session and return-ticket digests remain SHA-256.

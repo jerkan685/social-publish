@@ -38,7 +38,7 @@ test('callback consumes state before exchange, validates app and actual user per
  let consumed=false;
  const {client,done}=build([step('/oauth/access_token',token,url=>{assert.ok(consumed);assert.equal(url.searchParams.get('code'),'abc');assert.equal(url.searchParams.get('redirect_uri'),config.redirectUri);assert.equal(url.searchParams.get('client_secret'),config.clientSecret);}),step('/debug_token',{data:user},url=>{assert.equal(url.searchParams.get('input_token'),'user-token');assert.equal(url.searchParams.get('access_token'),'1234|synthetic-secret');assert.equal(url.searchParams.get('appsecret_proof'),createHmac('sha256',config.clientSecret).update('1234|synthetic-secret').digest('hex'));})]);
  const result=await completeFacebookCallback('state='+STATE+'&code=abc',async state=>{assert.equal(state,STATE);consumed=true;return true;},client);
- assert.equal(result.outcome,'connected');if(result.outcome==='connected'){assert.equal(result.grant.userId,'101');assert.equal(result.grant.expiresAt,NOW+3_600_000);assert.deepEqual(result.grant.scopes,scopes);assert.equal(result.grant.userAccessToken,'user-token');assert.equal(validateFacebookGrant(result.grant).configurationFingerprint,client.configurationFingerprint());}done();
+ assert.equal(result.outcome,'connected');if(result.outcome==='connected'){assert.equal(result.grant.userId,'101');assert.equal(result.grant.expiresAt,NOW+3_600_000);assert.deepEqual(result.grant.scopes,scopes);assert.equal(result.grant.userAccessToken,'user-token');assert.equal(validateFacebookGrant(result.grant).configurationIdentity,client.configurationIdentity());}done();
 });
 test('denials, malformed and replayed callbacks do not contact provider',async()=>{
  const {client,done}=build([]);let calls=0;

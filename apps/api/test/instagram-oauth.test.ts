@@ -28,8 +28,8 @@ test('Instagram authorization is separate from Facebook, minimal scopes, registe
  assert.deepEqual(Object.fromEntries(url.searchParams),{client_id:cfg.clientId,redirect_uri:cfg.redirectUri,response_type:'code',scope:scopes.join(','),state,enable_fb_login:'false'});
  assert.equal(client.registeredRedirectUri(),cfg.redirectUri);
  assert(!url.href.includes(cfg.clientSecret));assert.equal(calls.length,0);
- assert.equal(client.configurationFingerprint().length,64);
- assert.notEqual(client.configurationFingerprint(),new InstagramOAuthClient({...cfg,clientId:'22222'}).configurationFingerprint());
+ assert.equal(client.configurationIdentity(),'instagram:'+cfg.clientId+':app.example.test');
+ assert.notEqual(client.configurationIdentity(),new InstagramOAuthClient({...cfg,clientId:'22222'}).configurationIdentity());
  for(const redirectUri of ['http://app.example.test/oauth/callback/instagram','https://127.0.0.1/oauth/callback/instagram','https://[::1]/oauth/callback/instagram','https://host.internal/oauth/callback/instagram','https://user@app.example.test/oauth/callback/instagram',cfg.redirectUri+'?a=1',cfg.redirectUri+'#x','https://app.example.test/oauth/callback/facebook','https://app.example.test:444/oauth/callback/instagram','https://app.example.test./oauth/callback/instagram'])assert.throws(()=>new InstagramOAuthClient({...cfg,redirectUri}),error('invalid_configuration'));
 });
 test('Instagram server verifies short grant, long token and same account with exact endpoint and parameters',async()=>{

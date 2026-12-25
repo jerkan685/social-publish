@@ -1,5 +1,6 @@
 import {isIP} from 'node:net';
-import {createHash,createHmac} from 'node:crypto';
+import {createHmac} from 'node:crypto';
+import {metaConfigurationIdentity,validMetaConfigurationIdentity} from './meta-config-identity.ts';
 import {authorizationUrl,hasRequiredScopes,OAUTH_PROFILES} from '../../../packages/domain/src/oauth.ts';
 
 const BASE='https://graph.facebook.com/v27.0';
@@ -14,8 +15,8 @@ const label=(v:unknown):v is string=>typeof v==='string'&&v.trim().length>0&&v.l
 export type FacebookOAuthFailure='invalid_configuration'|'invalid_callback'|'state_invalid'|'invalid_credential'|'missing_permissions'|'reconnect_required'|'provider_rejected'|'outcome_unknown'|'page_unavailable';
 export class FacebookOAuthError extends Error{constructor(readonly code:FacebookOAuthFailure){super(code);this.name='FacebookOAuthError';}}
 type GranularScope=Readonly<{scope:string;targetIds?:readonly string[]}>;
-export type FacebookGrant=Readonly<{version:1;provider:'facebook';userId:string;userAccessToken:string;scopes:readonly string[];expiresAt:number;dataAccessExpiresAt:number;granularScopes:readonly GranularScope[];configurationFingerprint:string}>;
-export type FacebookPageCredential=Readonly<{version:1;provider:'facebook';userId:string;pageId:string;pageAccessToken:string;scopes:readonly string[];expiresAt:number;dataAccessExpiresAt:number;configurationFingerprint:string}>;
+export type FacebookGrant=Readonly<{version:1;provider:'facebook';userId:string;userAccessToken:string;scopes:readonly string[];expiresAt:number;dataAccessExpiresAt:number;granularScopes:readonly GranularScope[];configurationIdentity:string}>;
+export type FacebookPageCredential=Readonly<{version:1;provider:'facebook';userId:string;pageId:string;pageAccessToken:string;scopes:readonly string[];expiresAt:number;dataAccessExpiresAt:number;configurationIdentity:string}>;
 export type FacebookPageView=Readonly<{id:string;name:string}>;
 type DiscoveredPage=FacebookPageView&{token:string};
 type Config=Readonly<{clientId:string;clientSecret:string;redirectUri:string}>;
@@ -41,19 +42,20 @@ function granules(value:unknown,wire:boolean):readonly GranularScope[]{
  return Object.freeze(result);
 }
 export function validateFacebookGrant(value:unknown):FacebookGrant{
- if(!record(value)||Object.keys(value).length!==9||value.version!==1||value.provider!=='facebook'||!id(value.userId)||!ascii(value.userAccessToken,MAX_TOKEN)||!hasRequiredScopes('facebook',value.scopes)||!epoch(value.expiresAt)||!epoch(value.dataAccessExpiresAt)||!fingerprint(value.configurationFingerprint))return fail('invalid_credential');
- return Object.freeze({version:1,provider:'facebook',userId:value.userId,userAccessToken:value.userAccessToken,scopes:Object.freeze([...REQUIRED]),expiresAt:value.expiresAt,dataAccessExpiresAt:value.dataAccessExpiresAt,granularScopes:granules(value.granularScopes,false),configurationFingerprint:value.configurationFingerprint});
+ if(!record(value)||Object.keys(value).length!==9||value.version!==1||value.provider!=='facebook'||!id(value.userId)||!ascii(value.userAccessToken,MAX_TOKEN)||!hasRequiredScopes('facebook',value.scopes)||!epoch(value.expiresAt)||!epoch(value.dataAccessExpiresAt)||!validMetaConfigurationIdentity(value.configurationIdentity,'facebook'))return fail('invalid_credential');
+ return Object.freeze({version:1,provider:'facebook',userId:value.userId,userAccessToken:value.userAccessToken,scopes:Object.freeze([...REQUIRED]),expiresAt:value.expiresAt,dataAccessExpiresAt:value.dataAccessExpiresAt,granularScopes:granules(value.granularScopes,false),configurationIdentity:value.configurationIdentity});
 }
 export function validateFacebookPageCredential(value:unknown):FacebookPageCredential{
- if(!record(value)||Object.keys(value).length!==9||value.version!==1||value.provider!=='facebook'||!id(value.userId)||!id(value.pageId)||value.pageId===value.userId||!ascii(value.pageAccessToken,MAX_TOKEN)||!hasRequiredScopes('facebook',value.scopes)||!epoch(value.expiresAt)||!epoch(value.dataAccessExpiresAt)||!fingerprint(value.configurationFingerprint))return fail('invalid_credential');
- return Object.freeze({version:1,provider:'facebook',userId:value.userId,pageId:value.pageId,pageAccessToken:value.pageAccessToken,scopes:Object.freeze([...REQUIRED]),expiresAt:value.expiresAt,dataAccessExpiresAt:value.dataAccessExpiresAt,configurationFingerprint:value.configurationFingerprint});
+ if(!record(value)||Object.keys(value).length!==9||value.version!==1||value.provider!=='facebook'||!id(value.userId)||!id(value.pageId)||value.pageId===value.userId||!ascii(value.pageAccessToken,MAX_TOKEN)||!hasRequiredScopes('facebook',value.scopes)||!epoch(value.expiresAt)||!epoch(value.dataAccessExpiresAt)||!validMetaConfigurationIdentity(value.configurationIdentity,'facebook'))return fail('invalid_credential');
+ return Object.freeze({version:1,provider:'facebook',userId:value.userId,pageId:value.pageId,pageAccessToken:value.pageAccessToken,scopes:Object.freeze([...REQUIRED]),expiresAt:value.expiresAt,dataAccessExpiresAt:value.dataAccessExpiresAt,configurationIdentity:value.configurationIdentity});
 }
 function configuration(config:Config):Config{
  try{
   const u=new URL(config.redirectUri);
   if(!id(config.clientId)||!ascii(config.clientSecret,512)||config.redirectUri.length>=512||u.href!==config.redirectUri||u.port||isIP(u.hostname.replace(/^\[|\]$/g,''))||!u.hostname.includes('.')||/\.(local|internal|localhost)$/i.test(u.hostname))throw new Error();
   authorizationUrl('facebook',config.clientId,config.redirectUri,'0'.repeat(64));
-  return Object.freeze({...config});
+  metaConfigurationIdentity('facebook',config.clientId,config.redirectUri);
+  return Object.freeze({clientId:config.clientId,clientSecret:config.clientSecret,redirectUri:config.redirectUri});
  }catch{return fail('invalid_configuration');}
 }
 async function boundedJSON(response:Response):Promise<unknown>{
@@ -83,7 +85,7 @@ export class FacebookOAuthClient{
   if(!Number.isSafeInteger(timeoutMs)||timeoutMs<1||timeoutMs>30_000)fail('invalid_configuration');
  }
  registeredRedirectUri(){return this.#config.redirectUri;}
- configurationFingerprint(){return createHash('sha256').update(JSON.stringify([this.#config.clientId,this.#config.redirectUri]),'utf8').digest('hex');}
+ configurationIdentity(){return metaConfigurationIdentity('facebook',this.#config.clientId,this.#config.redirectUri);}
  authorization(state:string):URL{try{return authorizationUrl('facebook',this.#config.clientId,this.#config.redirectUri,state);}catch{return fail('invalid_callback');}}
  #time(){const value=this.now();if(!epoch(value))return fail('invalid_configuration');return value;}
  #proof(token:string){return createHmac('sha256',this.#config.clientSecret).update(token).digest('hex');}
@@ -121,7 +123,7 @@ export class FacebookOAuthClient{
   const now=this.#time(), expiresAt=deadline(data.expires_at,now,undefined), dataAccessExpiresAt=deadline(data.data_access_expires_at,now,undefined);
   const expiry=Math.min(expiresAt,cap?.expiresAt??Infinity,tokenExpiry??Infinity),dataExpiry=Math.min(dataAccessExpiresAt,cap?.dataAccessExpiresAt??Infinity);
   if(expiry<=now||dataExpiry<=now)return fail('reconnect_required');
-  return validateFacebookGrant({version:1,provider:'facebook',userId:data.user_id,userAccessToken:token,expiresAt:expiry,dataAccessExpiresAt:dataExpiry,scopes:[...REQUIRED],granularScopes,configurationFingerprint:this.configurationFingerprint()});
+  return validateFacebookGrant({version:1,provider:'facebook',userId:data.user_id,userAccessToken:token,expiresAt:expiry,dataAccessExpiresAt:dataExpiry,scopes:[...REQUIRED],granularScopes,configurationIdentity:this.configurationIdentity()});
  }
  async exchange(code:string):Promise<FacebookGrant>{
   if(!ascii(code,MAX_TOKEN))return fail('invalid_callback');
@@ -142,7 +144,7 @@ export class FacebookOAuthClient{
  }
  async #fresh(previous:FacebookGrant):Promise<FacebookGrant>{
   const grant=validateFacebookGrant(previous),now=this.#time();
-  if(grant.configurationFingerprint!==this.configurationFingerprint()||grant.expiresAt<=now||grant.dataAccessExpiresAt<=now)return fail('reconnect_required');
+  if(grant.configurationIdentity!==this.configurationIdentity()||grant.expiresAt<=now||grant.dataAccessExpiresAt<=now)return fail('reconnect_required');
   const current=await this.#userGrant(grant.userAccessToken,grant);return this.#restrict(grant,current);
  }
  #restrict(grant:FacebookGrant,current:FacebookGrant){
@@ -191,7 +193,7 @@ export class FacebookOAuthClient{
   const identity=await this.#get('/me',{fields:'id',access_token:page.token,appsecret_proof:this.#proof(page.token)});
   if(!record(identity)||identity.id!==page.id)return fail('invalid_credential');
   if(Math.min(expiresAt,dataAccessExpiresAt)<=this.#time())return fail('reconnect_required');
-  return validateFacebookPageCredential({version:1,provider:'facebook',userId:grant.userId,pageId:page.id,pageAccessToken:page.token,scopes:[...REQUIRED],expiresAt,dataAccessExpiresAt,configurationFingerprint:this.configurationFingerprint()});
+  return validateFacebookPageCredential({version:1,provider:'facebook',userId:grant.userId,pageId:page.id,pageAccessToken:page.token,scopes:[...REQUIRED],expiresAt,dataAccessExpiresAt,configurationIdentity:this.configurationIdentity()});
  }
 }
 /** Consume state atomically (tenant/session/provider/config/expiry bound) before code exchange. */
