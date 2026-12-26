@@ -24,8 +24,8 @@ async function enqueue(a,scenario){
 test('browser enqueues while worker stopped, later processes retry independently and preserves uncertain state across reload',async()=>{
  const a=await account('queue-browser-a@example.test'),b=await account('queue-browser-b@example.test');
  try{
-  const first=await enqueue(a,'transient_fb');const header=a.page.getByRole('button',{name:new RegExp('Cola '+first.slice(0,8))});await header.click();assert.equal(await a.page.getByText('En cola (demo)',{exact:true}).count(),3);worker=startWorker();
-  await a.page.getByText('Listo con borrador',{exact:true}).waitFor({timeout:20000});assert.equal(await a.page.getByText(/Intentos: 2\/3/).count(),1);assert.equal(await a.page.getByText('Publicado (demo)',{exact:true}).count(),2);
+  const first=await enqueue(a,'transient_fb');const header=a.page.getByRole('button',{name:new RegExp('Cola '+first.slice(0,8))});await header.click();assert.equal(await a.page.getByText('En cola (demo)',{exact:true}).count(),6);worker=startWorker();
+  await a.page.getByText('Listo con borrador',{exact:true}).waitFor({timeout:20000});assert.equal(await a.page.getByText(/Intentos: 2\/3/).count(),1);assert.equal(await a.page.getByText('Publicado (demo)',{exact:true}).count(),5);
   await b.page.getByRole('button',{name:'Historial',exact:true}).click();await b.page.getByText('Tu cola empieza aquí').waitFor();
   await stop(worker);await a.page.getByRole('button',{name:'Nueva publicación',exact:true}).click();const second=await enqueue(a,'uncertain_ig');worker=startWorker();await a.page.getByRole('button',{name:new RegExp('Cola '+second.slice(0,8))}).click();
   await a.page.getByText('Requiere conciliación',{exact:true}).waitFor({timeout:20000});await a.page.getByText('Resultado incierto',{exact:true}).waitFor();assert.equal(await a.page.getByRole('button',{name:/Reintentar ahora Instagram/}).count(),0);await a.page.getByRole('button',{name:'Ver trazabilidad',exact:true}).click();await a.page.locator('.queue-events').getByText(/Incierto/).waitFor();

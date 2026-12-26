@@ -25,7 +25,7 @@ test('OAuth browser separate consent, deny, partial permissions, reconnect, disc
   await a.page.getByRole('button',{name:'Simular conexión TikTok'}).click();await a.page.getByRole('checkbox',{name:'video.upload'}).uncheck();await a.page.getByRole('button',{name:'Autorizar prueba'}).click();await a.page.getByText(/Faltan permisos necesarios/).waitFor();
   await a.page.getByRole('button',{name:'Simular conexión TikTok'}).click();await a.page.getByRole('button',{name:'Autorizar prueba'}).click();await card(a.page,'TikTok').getByText('Conectada (simulación)',{exact:true}).waitFor();
   if(screenshots)await a.page.screenshot({path:join(screenshots,'oauth-conexiones-activas.png')});
-  assert.equal(await b.page.getByText('Sin conectar',{exact:true}).count(),3);
+  assert.equal(await b.page.getByText('Sin conectar',{exact:true}).count(),6);
   await a.page.reload();await a.page.getByRole('button',{name:'Cuentas',exact:true}).click();await card(a.page,'Instagram').getByText('Conectada (simulación)',{exact:true}).waitFor();
   await a.page.getByRole('button',{name:'Desconectar Instagram (demo)'}).click();await card(a.page,'Instagram').getByText('Sin conectar',{exact:true}).waitFor();assert.equal(await card(a.page,'TikTok').getByText('Conectada (simulación)',{exact:true}).count(),1);
   const raw=await a.page.evaluate(async w=>{const r=await fetch('/api/demo/oauth/connections',{headers:{'X-Social-Workspace-View':w}});return r.json();},a.identity.workspaceId);const rendered=JSON.stringify(raw);

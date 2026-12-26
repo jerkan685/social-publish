@@ -80,7 +80,7 @@ test('desktop: validation, real local media, consent, distinct outcomes and reta
     await confirm(page);
     await page.getByText('Borrador listo (demo)',{exact:true}).waitFor();
     await page.getByText('Listo con borrador',{exact:true}).waitFor();
-    assert.equal(await page.getByText('Publicado (demo)',{exact:true}).count(),2);
+    assert.equal(await page.getByText('Publicado (demo)',{exact:true}).count(),5);
     if(screenshots)await page.screenshot({path:join(screenshots,'SocialPublish_Historial_Desktop.png'),fullPage:true});
     await page.reload();
     await page.getByRole('button',{name:'Historial',exact:true}).click();
@@ -121,10 +121,10 @@ test('mobile 390px: no horizontal scrolling, navigation, destination selection a
     if(screenshots)await page.screenshot({path:join(screenshots,'SocialPublish_Compositor_Mobile.png'),fullPage:false});
     await page.getByRole('button',{name:'Cuentas',exact:true}).click();
     await page.getByRole('heading',{name:'Cuentas y conexiones.'}).waitFor();
-    assert.equal(await page.getByRole('button',{name:'Pendiente de integración'}).count(),3);
+    assert.equal(await page.getByRole('button',{name:'Pendiente de integración'}).count(),6);
     await noOverflow(page);
     await page.getByRole('button',{name:'Nueva publicación',exact:true}).click();
-    for(const platform of ['Facebook','TikTok']) {
+    for(const platform of ['Facebook','TikTok','Threads','YouTube Shorts','Bilibili']) {
       const checkbox=page.getByRole('checkbox',{name:'Seleccionar '+platform});
       await page.locator('.destination').filter({has:checkbox}).click();
       assert.equal(await checkbox.isChecked(),false);
@@ -185,7 +185,7 @@ test('post-merge QA: cancel confirmation and deselect all destinations at 320px'
     await dialog.waitFor();
     assert.equal(await dialog.getByRole('button',{name:'Simular publicación'}).isEnabled(),false);
     await dialog.getByRole('button',{name:'Volver'}).click();
-    for(const platform of ['Instagram','Facebook','TikTok']){
+    for(const platform of ['Instagram','Facebook','TikTok','Threads','YouTube Shorts','Bilibili']){
       const checkbox=page.getByRole('checkbox',{name:'Seleccionar '+platform});
       await page.locator('.destination').filter({has:checkbox}).click();assert.equal(await checkbox.isChecked(),false);
     }
@@ -265,7 +265,7 @@ test('onboarding mobile: can finish without selecting a network and nothing is c
   await page.getByRole('button',{name:'Comenzar',exact:true}).click();
   await page.getByRole('heading',{name:'Conecta a tu ritmo.'}).waitFor();
   if(screenshots)await page.screenshot({path:join(screenshots,'SocialPublish_Onboarding_Redes_Movil.png'),fullPage:true});
-  for(const p of ['Instagram','Facebook','TikTok']){
+  for(const p of ['Instagram','Facebook','TikTok','Threads','YouTube Shorts','Bilibili']){
     const cb=page.getByRole('checkbox',{name:'Incluir '+p+' en mi guía'});
     await page.locator('.guide-platform').filter({has:cb}).click();assert.equal(await cb.isChecked(),false);
   }
@@ -273,9 +273,9 @@ test('onboarding mobile: can finish without selecting a network and nothing is c
   await page.getByRole('button',{name:'Continuar',exact:true}).click();
   await page.getByRole('heading',{name:'¡Todo listo para empezar!'}).waitFor();await noOverflow(page);
   await page.getByRole('button',{name:'Ir al panel',exact:true}).click();
-  for(const p of ['Instagram','Facebook','TikTok'])assert.equal(await page.getByRole('checkbox',{name:'Seleccionar '+p}).isChecked(),false);
+  for(const p of ['Instagram','Facebook','TikTok','Threads','YouTube Shorts','Bilibili'])assert.equal(await page.getByRole('checkbox',{name:'Seleccionar '+p}).isChecked(),false);
   await page.getByRole('button',{name:'Cuentas',exact:true}).click();
-  assert.equal(await page.getByRole('button',{name:'Pendiente de integración'}).count(),3);
+  assert.equal(await page.getByRole('button',{name:'Pendiente de integración'}).count(),6);
   assert.deepEqual(errors,[]);
  }finally{await context.close();}
 });
@@ -284,7 +284,7 @@ async function createDemoPost(page,description=''){
   await selectVideo(page);
   if(description)await page.getByLabel('Descripción').fill(description);
   await confirm(page);
-  await page.getByText('Borrador listo (demo)',{exact:true}).waitFor();
+  await page.getByText('Listo con borrador',{exact:true}).waitFor();
 }
 test('QA-E2E-01 two tabs see both submissions instead of overwriting history',async()=>{
  const {page,context,errors}=await newPage(1280,900);
@@ -349,9 +349,9 @@ test('QA-E2E-06 rapid double confirmation produces one batch only',async()=>{
   const button=dialog.getByRole('button',{name:'Simular publicación',exact:true});
   await button.evaluate(el=>{el.click();el.click();});
   await page.getByRole('heading',{name:'Historial de publicaciones.'}).waitFor();
-  await page.getByText('Borrador listo (demo)',{exact:true}).waitFor();
+  await page.getByText('Listo con borrador',{exact:true}).waitFor();
   assert.equal(await page.getByText('mi-video.mp4',{exact:true}).count(),1);
-  assert.equal(await page.getByText('Publicado (demo)',{exact:true}).count(),2);assert.deepEqual(errors,[]);
+  assert.equal(await page.getByText('Publicado (demo)',{exact:true}).count(),5);assert.deepEqual(errors,[]);
  }finally{await context.close();}
 });
 test('QA-E2E-07 clear while simulation is pending never resurrects the deleted batch',async()=>{
@@ -360,8 +360,8 @@ test('QA-E2E-07 clear while simulation is pending never resurrects the deleted b
   await selectVideo(page);await confirm(page);
   await page.getByRole('button',{name:'Limpiar historial'}).click();await page.getByRole('button',{name:'Eliminar',exact:true}).click();
   await page.getByRole('heading',{name:'Tu historial empieza aquí'}).waitFor();
-  // Wait past all three simulated receipt timers (550, 900, 1250ms).
-  await page.waitForTimeout(1500);
+  // Wait past all six simulated receipt timers (550..2300ms).
+  await page.waitForTimeout(2800);
   assert.equal(await page.getByText('mi-video.mp4',{exact:true}).count(),0);
   const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('socialpublish.demo.history.v1')||'[]'));assert.deepEqual(stored,[]);assert.deepEqual(errors,[]);
  }finally{await context.close();}
@@ -400,6 +400,7 @@ test('QA-E2E-10 oversized caption blocks approval and corrected text works on mo
   await selectVideo(page);const caption=page.getByLabel('Descripción');await caption.fill('X'.repeat(2201));
   await page.getByRole('button',{name:'Revisar publicación',exact:true}).click();
   await page.getByText(/texto de Instagram supera el límite/).waitFor();assert.equal(await page.getByRole('dialog').count(),0);
+  for(const platform of ['Threads','Bilibili']){const cb=page.getByRole('checkbox',{name:'Seleccionar '+platform});await page.locator('.destination').filter({has:cb}).click();}
   await caption.fill('X'.repeat(2200));await noOverflow(page);await page.getByRole('button',{name:'Revisar publicación',exact:true}).click();
   await page.getByRole('dialog').waitFor();await noOverflow(page);
   await page.getByRole('button',{name:'Volver',exact:true}).click();assert.equal(await page.getByRole('dialog').count(),0);assert.deepEqual(errors,[]);
@@ -434,10 +435,10 @@ test('QA-E2E-12 another tab can observe pending safely without rewriting or re-s
 test('QA-E2E-13 responsive dashboard remains usable with long caption at 768 and 1024',async()=>{
  const {page,context,errors}=await newPage(768,1024);
  try{
-  await noOverflow(page);await selectVideo(page);await page.getByLabel('Descripción').fill('X'.repeat(1000));await noOverflow(page);
+  await noOverflow(page);await selectVideo(page);const th=page.getByRole('checkbox',{name:'Seleccionar Threads'});await page.locator('.destination').filter({has:th}).click();await page.getByLabel('Descripción').fill('X'.repeat(1000));await noOverflow(page);
   await page.setViewportSize({width:1024,height:768});await noOverflow(page);
   await page.getByRole('button',{name:'Revisar publicación',exact:true}).click();await page.getByRole('dialog').waitFor();await noOverflow(page);
-  await page.getByRole('button',{name:'Volver',exact:true}).click();await confirm(page);await page.getByText('Borrador listo (demo)',{exact:true}).waitFor();await noOverflow(page);assert.deepEqual(errors,[]);
+  await page.getByRole('button',{name:'Volver',exact:true}).click();await confirm(page);await page.getByText('Listo con borrador',{exact:true}).waitFor();await noOverflow(page);assert.deepEqual(errors,[]);
  }finally{await context.close();}
 });
 test('QA-E2E-14 sparse video exceeding 100 MB is rejected before decoding',async()=>{
@@ -486,7 +487,7 @@ test('QA-E2E-17 double-click retry only increments the failed Facebook destinati
 test('QA-E2E-18 TikTok-only stays draft even with an Instagram failure scenario selected',async()=>{
  const {page,context,errors}=await newPage(390,844);
  try{
-  for(const name of ['Instagram','Facebook']){const checkbox=page.getByRole('checkbox',{name:'Seleccionar '+name});await page.locator('.destination').filter({has:checkbox}).click();}
+  for(const name of ['Instagram','Facebook','Threads','YouTube Shorts','Bilibili']){const checkbox=page.getByRole('checkbox',{name:'Seleccionar '+name});await page.locator('.destination').filter({has:checkbox}).click();}
   await selectVideo(page);await page.getByLabel('Escenario de prueba').selectOption('uncertain');await confirm(page);
   await page.getByText('Borrador listo (demo)',{exact:true}).waitFor();assert.equal(await page.getByText('Publicado (demo)',{exact:true}).count(),0);
   assert.equal(await page.getByText('Resultado incierto (demo)',{exact:true}).count(),0);assert.equal(await page.getByText('Listo con borrador',{exact:true}).count(),1);assert.deepEqual(errors,[]);
@@ -582,18 +583,18 @@ test('MET-01 empty analytics never fabricates provider metrics',async()=>{
 test('MET-02 example numbers, platform filters, partial totals and access to daily values',async()=>{
  const {page,context,errors}=await newPage(1440,1000);try{
   await page.getByRole('button',{name:'Métricas',exact:true}).click();await page.getByRole('button',{name:'Ver ejemplo de métricas'}).click();
-  await page.getByText('Ejemplo con datos ficticios',{exact:true}).waitFor();assert.equal(await page.getByTestId('metric-views').innerText(),'33.890');
+  await page.getByText('Ejemplo con datos ficticios',{exact:true}).waitFor();assert.equal(await page.getByTestId('metric-views').innerText(),'55.470');
   await page.getByRole('group',{name:'Filtrar red social'}).getByRole('button',{name:'Facebook'}).click();assert.equal(await page.getByTestId('metric-views').innerText(),'5.230');
   await page.getByRole('group',{name:'Filtrar red social'}).getByRole('button',{name:'Todas'}).click();await page.getByLabel('Video de ejemplo').selectOption('example-behind-scenes');
-  assert.equal(await page.getByTestId('metric-shares').innerText(),'58');await page.getByText('Parcial · 2/3 redes con dato',{exact:true}).waitFor();
+  assert.equal(await page.getByTestId('metric-shares').innerText(),'58');await page.getByText('Parcial · 2/6 redes con dato',{exact:true}).waitFor();
   await page.getByText('Ver valores diarios',{exact:true}).click();assert.equal(await page.locator('.analytics-data tbody tr').count(),7);assert.deepEqual(errors,[]);
   if(screenshots)await page.screenshot({path:join(screenshots,'metricas-desktop.png'),fullPage:true});
  }finally{await context.close()}
 });
 test('MET-03 simulated history links to metrics but never shows fabricated views',async()=>{
  const {page,context,errors}=await newPage(1440,1000);try{
-  await selectVideo(page);await confirm(page);await page.getByText('Borrador listo (demo)',{exact:true}).waitFor();await page.getByRole('button',{name:'Ver métricas',exact:true}).click();
-  await page.getByText('Sin datos reales conectados',{exact:true}).waitFor();await page.getByText('Borrador demo; no hay publicación real',{exact:true}).waitFor();assert.equal(await page.getByText('Confirmación simulada; sin métricas reales',{exact:true}).count(),2);assert.equal(await page.getByLabel('Reproducciones: sin datos',{exact:true}).count(),3);assert.equal(await page.getByTestId('metric-views').count(),0);assert.deepEqual(errors,[]);
+  await selectVideo(page);await confirm(page);await page.getByText('Listo con borrador',{exact:true}).waitFor();await page.getByRole('button',{name:'Ver métricas',exact:true}).click();
+  await page.getByText('Sin datos reales conectados',{exact:true}).waitFor();await page.getByText('Borrador demo; no hay publicación real',{exact:true}).waitFor();assert.equal(await page.getByText('Confirmación simulada; sin métricas reales',{exact:true}).count(),5);assert.equal(await page.getByLabel('Reproducciones: sin datos',{exact:true}).count(),6);assert.equal(await page.getByTestId('metric-views').count(),0);assert.deepEqual(errors,[]);
  }finally{await context.close()}
 });
 test('MET-04 navigation preserves composer draft and sample leaves history untouched',async()=>{
