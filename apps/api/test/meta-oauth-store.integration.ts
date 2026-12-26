@@ -63,3 +63,30 @@ test('Threads HTTPS OAuth persists independently, encrypts with threads_connecti
  assert.equal((await write('/oauth/threads/disconnect',{confirm:'yes'})).headers.location,'/oauth/threads/connect');
  assert.equal((await inspect('threads')).state,'disconnected');assert.equal((await inspect('facebook')).state,'active');
 });
+
+test('AUTH-04 unattended Instagram: future due persisted; two pools rotate exactly once without browser session',async()=>{
+ await openIG();const sig=new AbortController().signal;
+ const prior=igRefreshes;await store.renewDue('instagram',8,sig);
+ const fresh=await connection('instagram');assert.equal(igRefreshes,prior);assert(fresh.renewal_due_at.getTime()>Date.now()+30*86400_000);
+ await makeDue();await db.query("UPDATE sp_provider_meta_connections SET renewal_due_at=clock_timestamp() WHERE workspace_id=$1 AND provider='instagram'",[alice.identity.workspaceId]);await auth.logout(alice.token);
+ const outcomes=await Promise.all([store.renewDue('instagram',8,sig),other.renewDue('instagram',8,sig)]);
+ assert.equal(outcomes.reduce((n,r)=>n+r.errors,0),0);assert.equal(igRefreshes,prior+1);
+ const renewed=await connection('instagram');assert.equal(renewed.id,fresh.id);assert.equal(renewed.revision,fresh.revision+1);assert(renewed.renewal_due_at.getTime()>Date.now()+30*86400_000);
+ await other.renewDue('instagram',8,sig);assert.equal(igRefreshes,prior+1);
+ alice=await auth.login({email:'meta-alice@example.test',password:fixturePassword},null);
+ assert.equal((await inspect('instagram')).state,'active');
+});
+test('AUTH-04 unattended Instagram expired lease becomes uncertain, never sends a second grant request',async()=>{
+ await openIG();await makeDue();const prior=igRefreshes;
+ await db.query("UPDATE sp_provider_meta_connections SET state='refreshing',claim_id=gen_random_uuid(),lease_until=clock_timestamp()-interval '1 second' WHERE workspace_id=$1 AND provider='instagram'",[alice.identity.workspaceId]);
+ await store.renewDue('instagram',8,new AbortController().signal);
+ assert.equal((await connection('instagram')).state,'uncertain');assert.equal(igRefreshes,prior);
+});
+test('AUTH-04 Facebook expiry scheduler marks reconnect_required without any network operation',async()=>{
+ await openFB();await store.selectFacebookPage(alice.identity,alice.token,'203');
+ const sig=new AbortController().signal,prior=fbCalls;await store.renewDue('facebook',8,sig);const row=await connection('facebook');assert(row.renewal_due_at.getTime()>Date.now());
+ const binding={workspaceId:alice.identity.workspaceId,id:row.id,revision:row.revision,purpose:'facebook_page' as const,configurationIdentity:fb.configurationIdentity()},v=vault.open(binding,row.envelope,validateFacebookPageCredential);
+ const next=vault.seal(binding,{...v,dataAccessExpiresAt:Date.now()-1000},validateFacebookPageCredential);
+ await db.query("UPDATE sp_provider_meta_connections SET envelope=$1,renewal_due_at=clock_timestamp() WHERE workspace_id=$2 AND provider='facebook'",[JSON.stringify(next),alice.identity.workspaceId]);
+ await other.renewDue('facebook',8,sig);assert.equal((await connection('facebook')).state,'reconnect_required');assert.equal(fbCalls,prior);assert.equal((await connection('instagram')).state,'uncertain');
+});

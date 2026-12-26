@@ -123,3 +123,7 @@ Mediciones no ejecutadas quedan explicitadas en QA. Los objetivos se revisan tra
 | Pérdida/expiración de tokens | Reauthorización y refresh serializado; cifrado/rotación y logs redacted. |
 | Medio grande/corrupto, incompatibilidad | Upload directo, sandbox y backpressure, profile y preflight; conservar original. |
 | Scope creep y dependencia cara | Priorizar H1-H4; obtener evidencia antes de Redis, IA, analytics o servicios pagos. |
+
+## Incremento de preparación privada: AUTH-01, AUTH-04, SEC-01 y OPS-02
+
+Se incorporaron [verificación y recuperación de cuentas](ACCOUNT-SECURITY.md), [renovación OAuth autónoma e independiente](OAUTH-RENEWAL.md) y [cuotas compartidas para reducir abuso](PRODUCTION-HARDENING.md). No se habilita registro público, no se conectan redes, no se configura un relay real y no se publica ni despliega. Las puertas H3/H4/H5 se mantienen hasta comprobar credenciales/permisos, medios productivos, backups, observabilidad y seguridad externa. Los fixtures no demuestran aprobación comercial de los proveedores.

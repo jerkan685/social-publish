@@ -8,7 +8,7 @@ Este incremento conecta el panel Next.js a los tres protocolos OAuth oficiales y
 - PostgreSQL compartido con el API privado de autenticación; Next y API en loopback (puertos 3000 y 3001). Nunca exponer directamente estos puertos.
 - Cuenta SocialPublish de prueba previamente registrada localmente antes de habilitar esta modalidad. Registro público deshabilitado. El modo no sustituye administración de usuarios, recuperación, revisión de seguridad y despliegue productivo.
 - Una aplicación de prueba por proveedor, claves, permisos y callbacks registrados: `https://DOMINIO/oauth/callback/instagram`, `/oauth/callback/facebook`, `/oauth/callback/threads`, `/oauth/callback/tiktok`, `/oauth/callback/youtube`, `/oauth/callback/bilibili`. Consultar [Instagram](INSTAGRAM-OAUTH-CONNECTOR.md), [Facebook](FACEBOOK-OAUTH-CONNECTOR.md), [Threads](THREADS-OAUTH-CONNECTOR.md), [TikTok](TIKTOK-OAUTH-CONNECTOR.md), [YouTube](YOUTUBE-OAUTH-CONNECTOR.md) y [Bilibili](BILIBILI-OAUTH-CONNECTOR.md).
-- Secretos en archivos privados fuera del checkout, sin logs, sin enviarlos al navegador. Dos llaves AES-256 independientes, distintas de las de sandbox, cada archivo con 64 caracteres hexadecimales. No compartir ni regenerar una llave que cifra conexiones existentes.
+- Secretos en archivos privados fuera del checkout, sin logs, sin enviarlos al navegador. Llaves AES-256 independientes por proveedor, distintas de las de sandbox, cada archivo con 64 caracteres hexadecimales; además una llave independiente de 256 bits para el HMAC de las cuotas de ingreso. No compartir ni regenerar una llave que cifra conexiones existentes.
 
 ## Configuración del entorno privado
 
@@ -45,12 +45,16 @@ El ingreso HTTPS (tercer proceso) comparte las variables PostgreSQL; establecer:
 | SOCIAL_YOUTUBE_VAULT_FILE | Llave AES-256 independiente para YouTube |
 | SOCIAL_BILIBILI_CLIENT_ID / SOCIAL_BILIBILI_SECRET_FILE | AppKey pública y ruta a AppSecret de Bilibili Open Platform |
 | SOCIAL_BILIBILI_VAULT_FILE | Llave AES-256 independiente para Bilibili |
+| SOCIAL_RATE_LIMIT_KEY_FILE | Llave 256-bit separada obligatoria para [cuotas de ingreso](PRODUCTION-HARDENING.md) |
+| SOCIAL_OAUTH_RENEWAL | off (predeterminado) o enabled; [renovación autónoma autorizada](OAUTH-RENEWAL.md) |
 
 ```sh
 node apps/api/dist/apps/api/src/mvp-main.js
 ```
 
 El panel emite el mismo cookie `__Host-sp-session` Strict/Secure/HttpOnly que utilizan los tres manejadores TLS. Los tickets Lax son separados. No se reenvía la ruta callback a Next ni se copian tokens al frontend. El proxy fija destino local y host exacto, bloquea cabeceras de forwarding, orígenes externos, y rutas de escritura de simulación. Cuenta Facebook requiere elegir explícitamente página; Instagram requiere profesional; TikTok autoriza borradores, no Direct Post público.
+
+El modo [seguridad de cuentas verificada](ACCOUNT-SECURITY.md) es opt-in y exige configuración coherente de API, Next e ingreso HTTPS y relay autorizado; el registro público sigue prohibido.
 
 ## Pruebas y límites
 

@@ -3,15 +3,16 @@ import {readFileSync} from 'node:fs';
 import {Pool,type PoolClient,type PoolConfig} from 'pg';
 import {AuthError,validToken,type Identity} from './auth-store.ts';
 import {ProviderCredentialVault,type CredentialEnvelope} from './provider-credential-vault.ts';
+import {tiktokDeadline,TT_REFRESH_AHEAD_MS,RENEWAL_DEFER_MS,hasOpenDelivery,type RenewalResult,type RenewalCandidate} from './oauth-renewal.ts';
 import {completeTikTokCallback,TikTokOAuthClient,TikTokOAuthError,type TikTokCredential} from './tiktok-oauth-client.ts';
 
-const migrations=[['005_tiktok_oauth_protocol',new URL('../../../../../../db/migrations/005_tiktok_oauth_protocol.sql',import.meta.url)],['006_tiktok_browser_return',new URL('../../../../../../db/migrations/006_tiktok_browser_return.sql',import.meta.url)]] as const;
+const migrations=[['005_tiktok_oauth_protocol',new URL('../../../../../../db/migrations/005_tiktok_oauth_protocol.sql',import.meta.url)],['006_tiktok_browser_return',new URL('../../../../../../db/migrations/006_tiktok_browser_return.sql',import.meta.url)],['010_tiktok_renewal',new URL('../../../../../../db/migrations/010_tiktok_renewal.sql',import.meta.url)]] as const;
 const hash=(v:string)=>createHash('sha256').update(v,'utf8').digest('hex');
-const LEASE_SECONDS=30,REFRESH_AHEAD_MS=60_000;
+const LEASE_SECONDS=30;
 type State='disconnected'|'active'|'refreshing'|'revoking'|'uncertain'|'reconnect_required'|'authorizing';
 type View=Readonly<{provider:'tiktok';state:State}>;
 const view=(state:State):View=>({provider:'tiktok',state});
-type Row={id:string;revision:number;configuration_hash:string;state:'active'|'refreshing'|'revoking'|'uncertain'|'reconnect_required';envelope:CredentialEnvelope;observed_at:Date};
+type Row={id:string;owner_id:string;renewal_due_at:Date;revision:number;configuration_hash:string;state:'active'|'refreshing'|'revoking'|'uncertain'|'reconnect_required';envelope:CredentialEnvelope;observed_at:Date};
 type Claims={id:string;revision:number;claim:string;credential:TikTokCredential};
 export class DurableOAuthError extends Error{constructor(readonly code:'busy'|'unavailable'|'stale_claim'){super(code);}}
 /** Server-side only. No route/worker is wired, and callers must provide the genuine authenticated server session. */
@@ -40,7 +41,7 @@ export class TikTokOAuthStore{
   await c.query('DELETE FROM sp_provider_tiktok_flows WHERE workspace_id=$1 AND claim_id IS NULL AND expires_at<=clock_timestamp()',[w]);
   await c.query("UPDATE sp_provider_tiktok_connections SET state='uncertain',claim_id=NULL,lease_until=NULL,updated_at=clock_timestamp() WHERE workspace_id=$1 AND state IN ('refreshing','revoking') AND lease_until<=clock_timestamp()",[w]);
  }
- private async row(c:PoolClient,w:string):Promise<Row|undefined>{return (await c.query<Row>('SELECT id,revision,configuration_hash,state,envelope,clock_timestamp() AS observed_at FROM sp_provider_tiktok_connections WHERE workspace_id=$1',[w])).rows[0];}
+ private async row(c:PoolClient,w:string):Promise<Row|undefined>{return (await c.query<Row>('SELECT id,owner_id,revision,configuration_hash,state,envelope,renewal_due_at,clock_timestamp() AS observed_at FROM sp_provider_tiktok_connections WHERE workspace_id=$1',[w])).rows[0];}
  private async flow(c:PoolClient,w:string){return (await c.query<{claim_id:string|null}>('SELECT claim_id FROM sp_provider_tiktok_flows WHERE workspace_id=$1',[w])).rows[0];}
  private async status(c:PoolClient,w:string):Promise<View>{if(await this.flow(c,w))return view('authorizing');const row=await this.row(c,w);if(!row)return view('disconnected');if(row.state==='active'){if(row.configuration_hash!==this.#configurationHash)return view('reconnect_required');try{const credential=this.vault.open({workspaceId:w,connectionId:row.id,revision:row.revision},row.envelope);if(credential.refreshExpiresAt<=row.observed_at.getTime())return view('reconnect_required');}catch{return view('reconnect_required');}}return view(row.state);}
  async inspect(who:Identity,token:unknown){return this.tx(async c=>{await this.scope(c,who,token);await this.sweep(c,who.workspaceId);return this.status(c,who.workspaceId);});}
@@ -80,24 +81,44 @@ export class TikTokOAuthStore{
     const removed=await c.query('DELETE FROM sp_provider_tiktok_flows WHERE workspace_id=$1 AND owner_id=$2 AND claim_id=$3 AND lease_until>clock_timestamp() RETURNING claim_id',[w,who.userId,claim]);if(!removed.rowCount)throw new DurableOAuthError('stale_claim');
     if(result.outcome==='denied')return this.status(c,w);
     const id=randomUUID(),revision=1,envelope=this.vault.seal({workspaceId:w,connectionId:id,revision},result.credential);
-    await c.query("INSERT INTO sp_provider_tiktok_connections(workspace_id,owner_id,id,revision,state,envelope,configuration_hash) VALUES($1,$2,$3,$4,'active',$5,$6) ON CONFLICT(workspace_id) DO UPDATE SET id=excluded.id,revision=excluded.revision,configuration_hash=excluded.configuration_hash,state='active',envelope=excluded.envelope,claim_id=NULL,lease_until=NULL,updated_at=clock_timestamp()",[w,who.userId,id,revision,JSON.stringify(envelope),this.#configurationHash]);return view('active');
+    await c.query("INSERT INTO sp_provider_tiktok_connections(workspace_id,owner_id,id,revision,state,envelope,configuration_hash) VALUES($1,$2,$3,$4,'active',$5,$6) ON CONFLICT(workspace_id) DO UPDATE SET id=excluded.id,revision=excluded.revision,configuration_hash=excluded.configuration_hash,state='active',envelope=excluded.envelope,claim_id=NULL,lease_until=NULL,renewal_due_at=clock_timestamp(),updated_at=clock_timestamp()",[w,who.userId,id,revision,JSON.stringify(envelope),this.#configurationHash]);return view('active');
    });
   }catch(e){if(claimed)await this.tx(async c=>{await this.scope(c,who,undefined,false);const removed=await c.query('DELETE FROM sp_provider_tiktok_flows WHERE workspace_id=$1 AND owner_id=$2 AND claim_id=$3 RETURNING claim_id',[w,who.userId,claim]);if(removed.rowCount)await c.query("UPDATE sp_provider_tiktok_connections SET state='uncertain',claim_id=NULL,lease_until=NULL,updated_at=clock_timestamp() WHERE workspace_id=$1",[w]);}).catch(()=>{});throw e;}
  }
  async refreshIfDue(who:Identity,token:unknown):Promise<View>{
+  if(!validToken(token))throw new AuthError('AUTH_REQUIRED');return this.refreshInternal(who,hash(token as string));
+ }
+ private async nextCheck(c:PoolClient,w:string,due:Date){await c.query("UPDATE sp_provider_tiktok_connections SET renewal_due_at=$1 WHERE workspace_id=$2 AND state='active'",[due,w]);}
+ private async refreshInternal(who:Identity,sessionHash:string|null,candidate?:RenewalCandidate):Promise<View>{
   const w=who.workspaceId,claim=randomUUID();
-  const acquired=await this.tx<Claims|View>(async c=>{await this.scope(c,who,token);await this.sweep(c,w);if(await this.flow(c,w))return view('authorizing');const row=await this.row(c,w);if(!row||row.state!=='active')return view(row?.state??'disconnected');
-   let credential:TikTokCredential;try{credential=this.vault.open({workspaceId:w,connectionId:row.id,revision:row.revision},row.envelope);if(row.configuration_hash!==this.#configurationHash||credential.refreshExpiresAt<=row.observed_at.getTime()||row.revision>=2147483647)throw new Error();}catch{await c.query("UPDATE sp_provider_tiktok_connections SET state='reconnect_required',updated_at=clock_timestamp() WHERE workspace_id=$1",[w]);return view('reconnect_required');}
-   if(credential.accessExpiresAt>row.observed_at.getTime()+REFRESH_AHEAD_MS)return view('active');
+  const acquired=await this.tx<Claims|View>(async c=>{
+   await this.sessionScope(c,who,sessionHash);await this.sweep(c,w);const row=await this.row(c,w);
+   if(!candidate&&await this.flow(c,w))return view('authorizing');
+   if(!row||row.owner_id!==who.userId||candidate&&(row.id!==candidate.id||row.revision!==candidate.revision)||row.state!=='active')return view(row?.state??'disconnected');
+   const now=row.observed_at.getTime();if(candidate&&row.renewal_due_at.getTime()>now)return view('active');
+   if(await this.flow(c,w)){if(candidate)await this.nextCheck(c,w,new Date(now+RENEWAL_DEFER_MS));return view('authorizing');}
+   let credential:TikTokCredential;try{credential=this.vault.open({workspaceId:w,connectionId:row.id,revision:row.revision},row.envelope);if(row.configuration_hash!==this.#configurationHash||credential.refreshExpiresAt<=now||row.revision>=2147483647)throw new Error();}catch{await c.query("UPDATE sp_provider_tiktok_connections SET state='reconnect_required',updated_at=clock_timestamp() WHERE workspace_id=$1",[w]);return view('reconnect_required');}
+   const deadline=Math.min(credential.accessExpiresAt,credential.refreshExpiresAt);
+   if(deadline>now+TT_REFRESH_AHEAD_MS){await this.nextCheck(c,w,tiktokDeadline(credential,now));return view('active');}
+   if(candidate&&deadline>now+2*RENEWAL_DEFER_MS&&await hasOpenDelivery(c,w,'tiktok',row.id,row.revision)){await this.nextCheck(c,w,new Date(now+RENEWAL_DEFER_MS));return view('active');}
    await c.query("UPDATE sp_provider_tiktok_connections SET state='refreshing',claim_id=$1,lease_until=clock_timestamp()+make_interval(secs=>$2),updated_at=clock_timestamp() WHERE workspace_id=$3",[claim,LEASE_SECONDS,w]);return {id:row.id,revision:row.revision,claim,credential};
   });if('state' in acquired)return acquired;
   const binding={workspaceId:w,connectionId:acquired.id,revision:acquired.revision+1};
   try{const next=await this.client.refresh(acquired.credential),envelope=this.vault.seal(binding,next);
-   return await this.tx(async c=>{await this.scope(c,who,token);const r=await c.query("UPDATE sp_provider_tiktok_connections SET revision=$1,envelope=$2,state='active',claim_id=NULL,lease_until=NULL,updated_at=clock_timestamp() WHERE workspace_id=$3 AND id=$4 AND revision=$5 AND claim_id=$6 AND state='refreshing' AND lease_until>clock_timestamp()",[binding.revision,JSON.stringify(envelope),w,acquired.id,acquired.revision,claim]);if(!r.rowCount)throw new DurableOAuthError('stale_claim');return view('active');});
-  }catch(e){const blocked=e instanceof TikTokOAuthError&&e.code==='reconnect_required'?'reconnect_required':'uncertain';
-   await this.tx(async c=>{await this.scope(c,who,undefined,false);await c.query("UPDATE sp_provider_tiktok_connections SET state=$1,claim_id=NULL,lease_until=NULL,updated_at=clock_timestamp() WHERE workspace_id=$2 AND id=$3 AND revision=$4 AND claim_id=$5 AND state='refreshing'",[blocked,w,acquired.id,acquired.revision,claim]);}).catch(()=>{});
+   return await this.tx(async c=>{await this.sessionScope(c,who,sessionHash);const r=await c.query("UPDATE sp_provider_tiktok_connections SET revision=$1,envelope=$2,state='active',claim_id=NULL,lease_until=NULL,updated_at=clock_timestamp(),renewal_due_at=$7 WHERE workspace_id=$3 AND id=$4 AND revision=$5 AND claim_id=$6 AND state='refreshing' AND lease_until>clock_timestamp()",[binding.revision,JSON.stringify(envelope),w,acquired.id,acquired.revision,claim,tiktokDeadline(next,Date.now())]);if(!r.rowCount)throw new DurableOAuthError('stale_claim');return view('active');});
+  }catch(e){const blocked=e instanceof TikTokOAuthError&&['reconnect_required','missing_permissions','provider_rejected'].includes(e.code)?'reconnect_required':'uncertain';
+   await this.tx(async c=>{await this.sessionScope(c,who,null);await c.query("UPDATE sp_provider_tiktok_connections SET state=$1,claim_id=NULL,lease_until=NULL,updated_at=clock_timestamp() WHERE workspace_id=$2 AND id=$3 AND revision=$4 AND claim_id=$5 AND state='refreshing'",[blocked,w,acquired.id,acquired.revision,claim]);}).catch(()=>{});
    throw e;
   }
+ }
+ async renewDue(limit:number,signal:AbortSignal):Promise<RenewalResult>{
+  if(!Number.isSafeInteger(limit)||limit<1||limit>32)throw new DurableOAuthError('unavailable');
+  const list=await this.tx(async c=>(await c.query<RenewalCandidate>("SELECT workspace_id,owner_id,id,revision FROM sp_provider_tiktok_connections WHERE (state='active' AND renewal_due_at<=clock_timestamp()) OR (state IN ('refreshing','revoking') AND lease_until<=clock_timestamp()) ORDER BY least(renewal_due_at,coalesce(lease_until,renewal_due_at)),workspace_id LIMIT $1",[limit])).rows);
+  const result:RenewalResult={checked:0,errors:0};
+  for(const candidate of list){if(signal.aborted)break;result.checked++;
+   try{await this.refreshInternal({userId:candidate.owner_id,workspaceId:candidate.workspace_id,email:''},null,candidate);}
+   catch{result.errors++;break;}
+  }return result;
  }
  /** Requires explicit unlink intent at the future server route. Never automatically retry a revocation. */
  async revoke(who:Identity,token:unknown):Promise<View>{

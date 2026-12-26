@@ -152,3 +152,7 @@ Ver [medios privados](PRIVATE-MEDIA.md): Next transmite bytes por streaming a un
 La [cola local](QUEUE-DEMO.md) implementa lotes/jobs PostgreSQL, claim con SKIP LOCKED, lease y cercado de resultado, backoff acotado, eventos sanitizados y worker sin salida externa. Conserva la huella de aprobación, no snapshots productivos completos; el worker oficial y la conciliación remota siguen pendientes.
 
 La [fundación durable de TikTok](TIKTOK-OAUTH-CONNECTOR.md) añade una migración separada con estados de una sola vez, credenciales cifradas y claims de refresh/revocación. El módulo expone un listener y una pantalla HTTPS opt-in, con bridge de ticket ligado a sesión (migración 006). El bootstrap HTTP de demo no lo monta; sigue sin publicación real.
+
+## Límite compartido del ingreso HTTPS
+
+El [gate de seguridad](PRODUCTION-HARDENING.md) añade cuotas persistentes por categoría e identidad HMAC, límite global, admisión acotada, y rechazo 429/503 antes de despachar. El workspace se toma de una sesión verificada; el peer TCP no depende de cabeceras reenviadas. La arquitectura sigue requiriendo protección de red/medición y acceso autorizado antes de un deploy público.

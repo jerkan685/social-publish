@@ -8,3 +8,15 @@ test('real HTTP route requires session, workspace view, exact Origin and explici
   assert.equal(calls,0);const r=await fetch(url,{method:'POST',headers,body:'{"confirmed":true}'});assert.equal(r.status,202);assert.equal(calls,1);assert.deepEqual(await r.json(),{simulation:false,id:'fixture'});
  }finally{s.closeAllConnections();await new Promise<void>(r=>s.close(()=>r()));}
 });
+
+test('SEC-01 per-workspace publication limiter runs after authenticated workspace check; 429 never enqueues',async()=>{
+ let quotaCalls=0,enqueue=0,unavailable=false;
+ const deps={auth:{session:async(t:unknown)=>{if(t!==token)throw new AuthError('AUTH_REQUIRED');return who;}},quota:{admit:async(category:string,key:string)=>{assert.equal(category,'workspace_publish');assert.equal(key,who.workspaceId);quotaCalls++;if(unavailable)throw new Error('private');return {allowed:false,retryAfter:18};}},queue:{create:async()=>{enqueue++;}},media:{},meta:{},tiktok:{}} as unknown as LiveHttpDependencies;
+ const s=createServer(createLiveHttp(origin,deps));await new Promise<void>(r=>s.listen(0,'127.0.0.1',r));const a=s.address();assert(a&&typeof a!=='string');
+ const url='http://127.0.0.1:'+a.port+'/api/live/jobs',headers={'content-type':'application/json','sec-fetch-site':'same-origin',origin,cookie:'__Host-sp-session='+token,'x-social-workspace-view':who.workspaceId,'idempotency-key':'fixture-request'};
+ try{const send=(overrides:Record<string,string>={})=>fetch(url,{method:'POST',headers:{...headers,...overrides},body:'{}'});
+  assert.equal((await send({'x-social-workspace-view':'other'})).status,409);assert.equal(quotaCalls,0);
+  const blocked=await send();assert.equal(blocked.status,429);assert.equal(blocked.headers.get('retry-after'),'18');assert.equal(quotaCalls,1);assert.equal(enqueue,0);
+  unavailable=true;const noDb=await send();assert.equal(noDb.status,503);assert.equal((await noDb.json()).error.code,'RATE_LIMIT_UNAVAILABLE');assert.equal(enqueue,0);
+ }finally{s.closeAllConnections();await new Promise<void>(r=>s.close(()=>r()));}
+});

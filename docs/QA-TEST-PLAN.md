@@ -217,3 +217,18 @@ defect_id_and_severity:
 ```
 
 Consultar [gate final del MVP](ONBOARDING-MVP-GATE.md). Gate por hito del plan: todos los casos P0 y P1 aplicables deben pasar con evidencia del nivel declarado o la funcionalidad permanece fuera del release; rerun tras cambios. Los LIVE bloqueados por acceso o aprobación no se cuentan como FAIL del núcleo ni equivalen a PASS de integración. Cerrar la entrega con total real (pasaron/fallaron/skip), matriz planificada restante, nombre de branch/commit, limitaciones y pruebas que aún requieren cuenta autorizada o entorno productivo.
+
+## Incremento de hardening privado (25/12/2026)
+
+| ID | Requisito | Caso verificable | Capa |
+|---|---|---|---|
+| ACCOUNT-01–03 | AUTH-01, SEC-01 | Configuración explícita, cifrado autenticado, enlaces sin secretos en URL HTTP | Unit fixtures |
+| ACCOUNT-04–11 | AUTH-01, AUTH-02, SEC-01 | Registro y recuperación no enumeran, hash de token, vencimiento, replay, revocación de sesiones, locks, outbox durable y límites | PostgreSQL real |
+| ACCOUNT-12–14 | UI-05, AUTH-01, SEC-01 | Fragmento eliminado, cookie y flujo real de registro/verificación/reset, CSRF y recuperación en otra sesión | Web, Chromium/HTTP, PostgreSQL |
+| RENEW-01 | AUTH-04, IG-01, FB-01, TT-01 | Ventanas de renovación por proveedor, expiración de Facebook sin refresh inventado, scheduler por red y aborto | Unit fixtures |
+| RENEW-02 | AUTH-04, QUE-02, QUE-03 | Dos pools compiten, rotación cifrada una vez, lease vencido, estado incierto sin reenvío, defiere trabajo con publicación vinculada | PostgreSQL real |
+| INGRESS-01 | SEC-01, OPS-02 | IP canónica, HMAC, peer no spoof, cuotas compartidas, clave mismatched, límite global sin crecimiento de filas | Unit + PostgreSQL real |
+| INGRESS-02 | SEC-01, AUTH-02 | HTTPS real 429/503 impide dispatch y enqueue; workspace derivado de sesión; Retry-After acotado | Unit, TLS/HTTP, bootstrap con PostgreSQL |
+| INGRESS-03 | UI-04, QUE-01, OPS-02 | 429 en compositor conserva el mismo idempotency-key y snapshot al reintentar | Web + Chromium fixture |
+
+Consultar [cuentas](ACCOUNT-SECURITY.md), [renovación](OAUTH-RENEWAL.md) y [gate de seguridad](PRODUCTION-HARDENING.md). Ningún caso invoca un proveedor, despliegue o correo real. Los resultados ejecutados se informan por separado del plan.

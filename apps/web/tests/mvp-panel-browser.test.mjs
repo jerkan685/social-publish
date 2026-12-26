@@ -37,7 +37,7 @@ test('actual Next panel over TLS logs in, issues Strict Secure cookie, shows iso
 });
 
 test('publish-trial panel uploads a video, explicit independent consent and exact draft/reel modes, renders real-status contract',async()=>{
- const ctx=await browser.newContext({ignoreHTTPSErrors:true}),page=await ctx.newPage(),external=[];let submitted=null,uploads=0,submitCount=0;
+ const ctx=await browser.newContext({ignoreHTTPSErrors:true}),page=await ctx.newPage(),external=[];let submitted=null,uploads=0,submitCount=0,firstAttempt=null;
  const accounts=[{provider:'instagram',id:'32165498-1234-4321-8123-123456789abc',revision:1,account:'fixture.creator'},{provider:'facebook',id:'32165498-1234-4321-8123-123456789abd',revision:2,account:'Fixture Page'},{provider:'tiktok',id:'32165498-1234-4321-8123-123456789abe',revision:1,account:'Fixture TikTok'}];
  const batch={id:'12345678-1234-4321-8123-123456789abc',simulation:false,consentedAt:new Date().toISOString(),jobs:accounts.map((a,i)=>({id:a.id,platform:a.provider,stage:'completed',outcome:i===2?'draft_ready':'published'}))};
  try{
@@ -45,7 +45,9 @@ test('publish-trial panel uploads a video, explicit independent consent and exac
    if(u.pathname==='/api/live/connections')return route.fulfill({json:{simulation:false,connections:accounts}});
    if(u.pathname==='/api/live/jobs'&&route.request().method()==='GET')return route.fulfill({json:{simulation:false,items:submitted?[batch]:[]}});
    if(u.pathname.startsWith('/api/live/requests/'))return route.fulfill({status:submitted?200:404,json:submitted?batch:{error:{code:'LIVE_NOT_FOUND'}}});
-   if(u.pathname==='/api/live/jobs'&&route.request().method()==='POST'){submitCount++;submitted=route.request().postDataJSON();assert(route.request().headers()['idempotency-key']);return route.fulfill({status:202,json:batch});}
+   if(u.pathname==='/api/live/jobs'&&route.request().method()==='POST'){submitCount++;const attempt={body:route.request().postDataJSON(),key:route.request().headers()['idempotency-key']};assert(attempt.key);
+    if(submitCount===1){firstAttempt=attempt;return route.fulfill({status:429,headers:{'Retry-After':'17'},json:{error:{code:'RATE_LIMITED'}}});}
+    assert.deepEqual(attempt,firstAttempt);submitted=attempt.body;return route.fulfill({status:202,json:batch});}
    if(u.pathname.startsWith('/api/demo/media/')&&route.request().method()==='PUT'){uploads++;return route.fulfill({json:{id:u.pathname.split('/').pop(),sha256:route.request().headers()['x-social-media-sha256'],bytes:Number(route.request().headers()['x-social-media-size']),createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+86400000).toISOString(),info:{durationMs:4000,width:160,height:240,codec:'h264',container:'mp4-mov'}}});}
    return route.continue();
   });
@@ -55,6 +57,7 @@ test('publish-trial panel uploads a video, explicit independent consent and exac
   await page.getByRole('checkbox',{name:'Instagram · fixture.creator'}).check();await page.getByRole('checkbox',{name:'Facebook · Fixture Page'}).check();await page.getByRole('checkbox',{name:'TikTok · Fixture TikTok'}).check();
   await page.getByLabel('Descripción instagram').fill('Texto Instagram');await page.getByLabel('Descripción facebook').fill('Texto Facebook');assert.equal(await button.isEnabled(),false);
   await page.getByRole('checkbox',{name:/Revisé este video/}).check();await button.click();
-  await page.getByText(/TikTok: Borrador listo/).waitFor();assert.equal(submitCount,1);assert.equal(submitted.confirmed,true);assert.deepEqual(submitted.targets.map(t=>[t.platform,t.mode,t.caption]),[['instagram','reel','Texto Instagram'],['facebook','reel','Texto Facebook'],['tiktok','draft','']]);assert.deepEqual(external,[]);
+  await page.getByText(/Demasiadas solicitudes. Espera 17 s/).waitFor();assert.equal(submitCount,1);assert.equal(await button.isEnabled(),false);await page.getByRole('button',{name:'Reintentar la misma solicitud'}).click();
+  await page.getByText(/TikTok: Borrador listo/).waitFor();assert.equal(submitCount,2);assert.equal(submitted.confirmed,true);assert.deepEqual(submitted.targets.map(t=>[t.platform,t.mode,t.caption]),[['instagram','reel','Texto Instagram'],['facebook','reel','Texto Facebook'],['tiktok','draft','']]);assert.deepEqual(external,[]);
  }finally{await ctx.close();}
 });

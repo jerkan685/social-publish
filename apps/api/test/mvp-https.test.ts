@@ -35,3 +35,21 @@ test('no sandbox OAuth or simulated remote writes reach the private upstream',as
 test('opt-in live handlers receive only delegated routes; connections-only server returns 404',async()=>{
  assert.equal((await get('/api/live/jobs')).status,404);assert.equal((await get('/provider-media/'+'a'.repeat(64))).status,404);
 });
+
+test('SEC-01 HTTPS quota gates provider and API dispatch, no forwarded IP spoof, fails closed',async()=>{
+ const calls:Array<{category:string,peer:unknown}>=[];let decision:'allow'|'deny'|'unavailable'='deny';
+ const quota={admit:async(category:string,peer:unknown)=>{calls.push({category,peer});if(decision==='unavailable')throw new Error('private diagnostic');return decision==='deny'?{allowed:false as const,retryAfter:17}:{allowed:true as const};}};
+ const key=await readFile(join(temp,'key.pem'));const a=web.address();assert(a&&typeof a!=='string');
+ const protectedServer=createMvpHttpsServer({key,cert},origin,auth,{meta,enabled:['instagram','facebook'],tiktok},a.port,undefined,quota);
+ const originalPort=port;
+ try{await new Promise<void>(r=>protectedServer.listen(0,'127.0.0.1',r));const b=protectedServer.address();assert(b&&typeof b!=='string');port=b.port;
+  const before=upstream;
+  const denied=await get('/api/demo/auth/login','POST',{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},'{}');
+  assert.equal(denied.status,429);assert.equal(denied.headers['retry-after'],'17');assert.equal(JSON.parse(denied.body).error.code,'RATE_LIMITED');
+  assert.equal(upstream,before);assert.deepEqual(calls,[{category:'auth',peer:'127.0.0.1'}]);
+  assert.equal((await get('/oauth/instagram/status','GET',{'x-forwarded-for':'203.0.113.1'})).status,403);assert.equal(calls.length,1);
+  assert.equal((await get('/oauth/instagram/status','GET',{cookie:'__Host-sp-session='+token,'sec-fetch-site':'same-origin'})).status,429);assert.equal(upstream,before);
+  decision='unavailable';const unavailable=await get('/oauth/config');assert.equal(unavailable.status,503);assert.equal(JSON.parse(unavailable.body).error.code,'RATE_LIMIT_UNAVAILABLE');assert(!unavailable.body.includes('private diagnostic'));
+  decision='allow';assert.equal((await get('/api/demo/auth/login','POST',{origin,'sec-fetch-site':'same-origin','content-type':'application/json'},'{}')).status,200);assert.equal(upstream,before+1);
+ }finally{port=originalPort;protectedServer.closeAllConnections();await new Promise<void>(r=>protectedServer.close(()=>r()));}
+});

@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {PLATFORM_INFO,type Platform} from '../lib/demo';
 import {viewHeaders} from '../lib/auth-contract';
-import {liveConnections,liveHistory,liveView,type LiveConnection,type LiveView} from '../lib/live-publication-contract';
+import {liveConnections,liveHistory,liveView,liveRateLimitMessage,type LiveConnection,type LiveView} from '../lib/live-publication-contract';
 import {MAX_PRIVATE_BYTES,privateReceipt,type PrivateMedia} from '../lib/private-media';
 import {Icon} from './icons';
 type Choice={caption:string;ai:boolean;privacy?:''|'public'|'unlisted'|'private'};
@@ -21,7 +21,7 @@ export function LiveComposer({workspaceId,onSessionChanged}:{workspaceId:string;
    }}catch{if(version===generation.current)setError('No pudimos actualizar las cuentas o las entregas.');}}
  useEffect(()=>{void refresh();try{setPending(!!localStorage.getItem(pendingKey));}catch{}const timer=setInterval(()=>void refresh(),15000);return()=>{clearInterval(timer);generation.current++;};},[]);
  async function upload(file:File){if(running.current||pending)return;setError('');setConfirmed(false);setAsset(null);if(file.type!=='video/mp4'||file.size<1||file.size>MAX_PRIVATE_BYTES){setError('Elige un video MP4 de hasta 100 MB.');return;}running.current=true;setBusy(true);
-  try{const bytes=await file.arrayBuffer(),sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join(''),id=crypto.randomUUID();const r=await fetch('/api/demo/media/'+id,{method:'PUT',headers:{...headers,'content-type':'application/octet-stream','x-social-media-size':String(file.size),'x-social-media-sha256':sha},body:file,signal:AbortSignal.timeout(100000)});if(r.status===401||r.status===409){onSessionChanged();throw new Error();}if(!r.ok)throw new Error();const receipt=privateReceipt(await r.json());if(receipt.id!==id||receipt.sha256!==sha)throw new Error();setAsset(receipt);}catch{setError('No se pudo verificar la subida. Revisa que sea un MP4 H.264 compatible.');}finally{running.current=false;setBusy(false);}
+  try{const bytes=await file.arrayBuffer(),sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join(''),id=crypto.randomUUID();const r=await fetch('/api/demo/media/'+id,{method:'PUT',headers:{...headers,'content-type':'application/octet-stream','x-social-media-size':String(file.size),'x-social-media-sha256':sha},body:file,signal:AbortSignal.timeout(100000)});if(r.status===401||r.status===409){onSessionChanged();throw new Error();}if(r.status===429){setError(liveRateLimitMessage(r.headers.get('retry-after'),false));return;}if(!r.ok)throw new Error();const receipt=privateReceipt(await r.json());if(receipt.id!==id||receipt.sha256!==sha)throw new Error();setAsset(receipt);}catch{setError('No se pudo verificar la subida. Revisa que sea un MP4 H.264 compatible.');}finally{running.current=false;setBusy(false);}
  }
  async function submit(){if(running.current||!confirmed&&!pendingRequest.current)return;
   const existing=pendingRequest.current;if(!existing&&(!asset||!selected.length||pending))return;
@@ -35,6 +35,7 @@ export function LiveComposer({workspaceId,onSessionChanged}:{workspaceId:string;
   running.current=true;setBusy(true);setError('');
   try{const r=await fetch('/api/live/jobs',{method:'POST',headers:{...headers,'content-type':'application/json','idempotency-key':attempt.key},body:attempt.body,signal:AbortSignal.timeout(20000)});
    if(r.status===401){onSessionChanged();throw new Error();}
+   if(r.status===429){setError(liveRateLimitMessage(r.headers.get('retry-after'),true));return;}
    if(!r.ok){if(r.status===400||r.status===409){const raw=await r.json();if(raw?.error?.code==='SESSION_CHANGED'){onSessionChanged();throw new Error();}if(raw?.error?.code==='LIVE_INVALID'||raw?.error?.code==='LIVE_CONNECTION_CHANGED'){pendingRequest.current=null;localStorage.removeItem(pendingKey);setPending(false);setConfirmed(false);setError('La cuenta o el medio cambió. Verifica la selección antes de confirmar.');return;}}throw new Error();}
    const view=liveView(await r.json());setHistory(old=>[view,...old.filter(x=>x.id!==view.id)]);pendingRequest.current=null;localStorage.removeItem(pendingKey);setPending(false);setConfirmed(false);setAsset(null);setSelected([]);await refresh();
   }catch{setError('No se confirmó la solicitud. No repitas el envío con otro identificador; comprueba el historial o reintenta la misma solicitud.');}finally{running.current=false;setBusy(false);}

@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
 import {BilibiliVideoClient,BilibiliVideoError,bilibiliChunkPlan,bilibiliChunkRange,bilibiliTagFromCaption,bilibiliTitleFromCaption} from '../src/bilibili-video-client.ts';
 import type {BilibiliCredential} from '../src/bilibili-oauth-client.ts';
 
 const NOW=Date.UTC(2026,11,26);
-const cfg={clientId:'bili_app_key_fixture',clientSecret:'bili_secret_fixture_1234567890'};
+const cfg={clientId:'bili_app_key_fixture',clientSecret:randomBytes(24).toString('hex')};
 const cred:BilibiliCredential={version:1,provider:'bilibili',openId:'bili_open_1',accountName:'Creador Bili',accessToken:'bili_access_fixture',refreshToken:'bili_refresh_fixture',scopes:['USER_INFO','ARC_BASE'],issuedAt:NOW-1000,accessExpiresAt:NOW+2592000_000};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}});
 
