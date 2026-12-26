@@ -1,16 +1,18 @@
 import {DraftError,TikTokDraftClient,draftChunkPlan,draftChunkRange,type DraftTransfer} from './tiktok-draft-client.ts';
 import {FacebookReelClient,InstagramReelClient,ReelError} from './meta-reels-client.ts';
+import {ThreadsVideoClient,ThreadsVideoError} from './threads-video-client.ts';
 import type {TikTokCredential} from './tiktok-oauth-client.ts';
 import type {InstagramCredential} from './instagram-oauth-client.ts';
 import type {FacebookPageCredential} from './facebook-oauth-client.ts';
+import type {ThreadsCredential} from './threads-oauth-client.ts';
 
 export type DeliveryStage='initialize'|'transfer'|'await_ready'|'publish'|'verify'|'completed'|'failed'|'uncertain';
-export type DeliveryTarget='instagram'|'facebook'|'tiktok';
+export type DeliveryTarget='instagram'|'facebook'|'tiktok'|'threads';
 export type DeliveryCheckpoint=Readonly<{platform:DeliveryTarget;stage:DeliveryStage;remoteId?:string;publishedId?:string;transfer?:DraftTransfer;nextChunk?:number;polls:number;outcome?:'published'|'draft_ready'|'published_by_user';error?:'AUTHORIZATION_REQUIRED'|'QUOTA'|'REJECTED'|'UNCERTAIN'|'POLL_LIMIT'}>;
-export type Snapshot=Readonly<{size:number;caption:string;isAiGenerated:boolean;mediaGrant?:string;approvedMode:'reel'|'draft'}>;
+export type Snapshot=Readonly<{size:number;caption:string;isAiGenerated:boolean;mediaGrant?:string;approvedMode:'reel'|'draft'|'video'}>;
 export type VerifiedMedia=Readonly<{size:number;mime:'video/mp4';readRange:(start:number,length:number)=>Promise<Uint8Array>;stream:()=>ReadableStream<Uint8Array>}>;
-type Connector={instagram:Pick<InstagramReelClient,'create'|'status'|'publish'|'verifyMedia'>;facebook:Pick<FacebookReelClient,'start'|'upload'|'status'|'finish'>;tiktok:Pick<TikTokDraftClient,'initialize'|'uploadChunk'|'status'>};
-export type DeliveryContext={platform:'instagram';credential:InstagramCredential}|{platform:'facebook';credential:FacebookPageCredential}|{platform:'tiktok';credential:TikTokCredential};
+type Connector={instagram:Pick<InstagramReelClient,'create'|'status'|'publish'|'verifyMedia'>;facebook:Pick<FacebookReelClient,'start'|'upload'|'status'|'finish'>;tiktok:Pick<TikTokDraftClient,'initialize'|'uploadChunk'|'status'>;threads:Pick<ThreadsVideoClient,'create'|'status'|'publish'|'verifyMedia'>};
+export type DeliveryContext={platform:'instagram';credential:InstagramCredential}|{platform:'facebook';credential:FacebookPageCredential}|{platform:'tiktok';credential:TikTokCredential}|{platform:'threads';credential:ThreadsCredential};
 const maxPolls=5;
 const remote=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9_.~-]{1,256}$/.test(v);
 const terminal=(s:DeliveryStage)=>['completed','failed','uncertain'].includes(s);
@@ -22,7 +24,8 @@ function next(current:DeliveryCheckpoint,patch:Partial<DeliveryCheckpoint>):Deli
  * before the next invocation. An expired mutation claim becomes uncertain. */
 export async function stepDelivery(current:DeliveryCheckpoint,snapshot:Snapshot,context:DeliveryContext,media:VerifiedMedia,clients:Connector):Promise<DeliveryCheckpoint>{
  if(terminal(current.stage))return current;
- if(current.platform!==context.platform||snapshot.size!==media.size||snapshot.size<1||snapshot.size>100*1024*1024||media.mime!=='video/mp4'||typeof snapshot.isAiGenerated!=='boolean'||typeof snapshot.caption!=='string'||snapshot.approvedMode!==(current.platform==='tiktok'?'draft':'reel')||!Number.isSafeInteger(current.polls)||current.polls<0||current.polls>=maxPolls)return failed(current,'REJECTED');
+ const expectedMode=current.platform==='tiktok'?'draft':current.platform==='threads'?'video':'reel';
+ if(current.platform!==context.platform||snapshot.size!==media.size||snapshot.size<1||snapshot.size>100*1024*1024||media.mime!=='video/mp4'||typeof snapshot.isAiGenerated!=='boolean'||typeof snapshot.caption!=='string'||(current.platform==='threads'&&[...snapshot.caption].length>500)||snapshot.approvedMode!==expectedMode||!Number.isSafeInteger(current.polls)||current.polls<0||current.polls>=maxPolls)return failed(current,'REJECTED');
  if(current.stage!=='initialize'&&!remote(current.remoteId))return failed(current,'UNCERTAIN',true);
  try{
   if(context.platform==='instagram'){
@@ -91,9 +94,35 @@ export async function stepDelivery(current:DeliveryCheckpoint,snapshot:Snapshot,
     return wait(current);
    }
   }
+  if(context.platform==='threads'){
+   const c=clients.threads;
+   if(current.stage==='initialize'){
+    if(!snapshot.mediaGrant)return failed(current,'REJECTED');
+    const r=await c.create(context.credential,snapshot.mediaGrant,snapshot.caption);
+    if(!remote(r.containerId))return failed(current,'UNCERTAIN',true);
+    return next(current,{stage:'await_ready',remoteId:r.containerId});
+   }
+   if(current.stage==='await_ready'){
+    const r=await c.status(context.credential,current.remoteId!);
+    if(r.status==='FINISHED')return next(current,{stage:'publish'});
+    if(r.status==='ERROR'||r.status==='EXPIRED')return failed(current,'REJECTED');
+    if(r.status==='PUBLISHED')return failed(current,'UNCERTAIN',true);
+    return wait(current);
+   }
+   if(current.stage==='publish'){
+    const r=await c.publish(context.credential,current.remoteId!);
+    if(!remote(r.mediaId))return failed(current,'UNCERTAIN',true);
+    return next(current,{stage:'verify',publishedId:r.mediaId});
+   }
+   if(current.stage==='verify'&&remote(current.publishedId)){
+    const r=await c.verifyMedia(context.credential,current.publishedId);
+    if(r.mediaId!==current.publishedId||r.state!=='published')return failed(current,'UNCERTAIN',true);
+    return next(current,{stage:'completed',outcome:'published'});
+   }
+  }
   return failed(current,'UNCERTAIN',true);
  }catch(e){
-  if(e instanceof ReelError||e instanceof DraftError){
+  if(e instanceof ReelError||e instanceof DraftError||e instanceof ThreadsVideoError){
    if(e.code==='authorization_required')return failed(current,'AUTHORIZATION_REQUIRED');
    if(e.code==='quota')return failed(current,'QUOTA');
    if(e.code==='rejected'||e.code==='invalid_input')return failed(current,'REJECTED');

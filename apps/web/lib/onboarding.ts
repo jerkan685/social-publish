@@ -14,7 +14,7 @@ export function restoreGuide(raw:string|null):GuideState {
     const x=v as Record<string,unknown>;
     if(x.version!==1||!Number.isInteger(x.step)||Number(x.step)<0||Number(x.step)>3||
        (x.status!=='in_progress'&&x.status!=='completed'&&x.status!=='skipped')||
-       !Array.isArray(x.destinations)||x.destinations.length>3||
+       !Array.isArray(x.destinations)||x.destinations.length>PLATFORMS.length||
        x.destinations.some(p=>!PLATFORMS.includes(p))||
        new Set(x.destinations).size!==x.destinations.length||
        (x.status==='completed'&&x.step!==3)) return newGuide();

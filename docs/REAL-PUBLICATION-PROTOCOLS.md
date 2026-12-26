@@ -20,6 +20,10 @@ Fuente: [Meta Content Publishing](https://developers.facebook.com/documentation/
 
 Fuentes: [Meta Graph v27 Page Video Reels](https://developers.facebook.com/docs/graph-api/reference/page/video_reels/), [colección oficial Meta Reels](https://www.postman.com/meta/facebook/documentation/r56bjfd/facebook-api?entity=request-23987686-a9ea20fe-d410-4804-8bbe-5cc5985e9443).
 
+## Threads (Video)
+
+`ThreadsVideoClient`: crear contenedor `VIDEO` en `graph.threads.net/v1.0/{user_id}/threads` usando un grant HTTPS opaco emitido por el servidor (`/provider-media/<token>`) y texto opcional de hasta 500 caracteres, consultar `fields=id,status` hasta `FINISHED`, publicar en `/{user_id}/threads_publish` solo si sigue en `FINISHED` y verificar `media_type=VIDEO`. Nunca acepta URLs externas provistas por el cliente ni reenvía un contenedor ya `PUBLISHED`. Las migraciones aditivas `009` a `012` habilitan `threads` en sandbox OAuth, cola demo, almacén OAuth Meta y cola de entregas reales (`mode='video'`). Ver [conector OAuth de Threads](THREADS-OAUTH-CONNECTOR.md).
+
 ## Pendiente antes de activar
 
 Cola de publicación separada de la demo, acceso a credenciales ligado al ID/revisión de la conexión y al workspace, medio verificado por descriptor, grant temporal autorizado para Instagram, persistencia cifrada del upload URL, consentimiento explícito (incluyendo modalidad TikTok y disclosure IA) por destino, leases y checkpoints, polling/reconciliación, controles de cuotas y aprobación de apps. Nunca ejecutar estos clientes desde tests reales ni desde el sandbox local.

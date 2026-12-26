@@ -24,6 +24,16 @@ Documentación oficial:
 - https://developers.facebook.com/docs/graph-api/reference/page/video_reels/
 - https://developers.facebook.com/docs/graph-api/reference/page/videos/
 
+## Threads
+
+Admite cuentas personales o de creador de Threads con autorización OAuth independiente (`threads.net/oauth/authorize`), sin compartir tokens ni configuración con Instagram o Facebook. Permisos mínimos: `threads_basic` y `threads_content_publish`.
+
+Flujo en `graph.threads.net/v1.0`: crear contenedor (`POST /{user_id}/threads`, `media_type=VIDEO`, `video_url` mediante grant temporal HTTPS propio y `text` de hasta 500 caracteres); consultar estado (`GET /{container_id}?fields=id,status`) hasta `FINISHED`; publicar (`POST /{user_id}/threads_publish` con `creation_id`); verificar el objeto publicado (`GET /{media_id}?fields=id,media_type` confirmando `VIDEO`). En desarrollo funciona con *Threads Testers*; el acceso general requiere Meta App Review.
+
+Documentación oficial:
+- https://developers.facebook.com/docs/threads/
+- https://developers.facebook.com/docs/threads/posts
+
 ## TikTok
 
 Hay dos productos del Content Posting API:

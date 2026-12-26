@@ -80,14 +80,14 @@ function parseRequest(body: unknown,workspaceId:string): Request {
   if (body.confirmed !== true || !identifier(body.assetId) || typeof body.assetSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(body.assetSha256) ||
       typeof body.consentedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/.test(body.consentedAt) ||
       !Number.isFinite(Date.parse(body.consentedAt)) || Date.parse(body.consentedAt) > Date.now() ||
-      !Array.isArray(body.targets) || body.targets.length<1 || body.targets.length>3) invalid();
+      !Array.isArray(body.targets) || body.targets.length<1 || body.targets.length>platforms.length) invalid();
   const consentedAt = body.consentedAt;
   if(new Date(consentedAt).toISOString()!==(consentedAt.includes('.')?consentedAt:consentedAt.replace(/Z$/,'.000Z')))invalid();
   const seen = new Set<Platform>();
   const targets = body.targets.map((target: unknown) => {
     if (!object(target)) invalid();
     exactKeys(target,['platform','caption']);
-    if (!platforms.includes(target.platform as Platform) || typeof target.caption !== 'string' || target.caption.length>2200) invalid();
+    if (!platforms.includes(target.platform as Platform) || typeof target.caption !== 'string' || [...target.caption].length>(target.platform==='threads'?500:2200)) invalid();
     const platform=target.platform as Platform;
     if (seen.has(platform)) invalid();
     seen.add(platform);

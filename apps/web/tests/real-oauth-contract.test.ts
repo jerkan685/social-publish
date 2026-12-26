@@ -2,7 +2,9 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {decodeRealConfig,decodeRealStatus} from '../lib/real-oauth-contract.ts';
 import {trustedBrowser,sessionCookie,auth} from '../lib/demo-gateway.ts';
 test('trial config and statuses are strict and strip unexpected credential-like fields',()=>{
- assert.deepEqual(decodeRealConfig({mode:'live_connections',providers:['instagram','tiktok'],publicationEnabled:false}),['instagram','tiktok']);
+ assert.deepEqual(decodeRealConfig({mode:'live_connections',providers:['instagram','threads','tiktok'],publicationEnabled:false}),['instagram','threads','tiktok']);
+ assert.deepEqual(decodeRealStatus({provider:'threads',state:'active',account:{id:'88',displayName:'creator.threads',extra:'discard'}},'threads'),{provider:'threads',state:'active',account:{id:'88',displayName:'creator.threads'}});
+ assert.throws(()=>decodeRealStatus({provider:'threads',state:'selection_required'},'threads'));
  for(const providers of [[],['instagram','instagram'],['other'],['https://evil.example']])assert.throws(()=>decodeRealConfig({mode:'live_connections',providers,publicationEnabled:false}));
  assert.throws(()=>decodeRealConfig({mode:'live_connections',providers:['instagram'],publicationEnabled:true}));
  assert.deepEqual(decodeRealStatus({provider:'instagram',state:'active',account:{id:'42',displayName:'fixture',extra:'discard'},extra:'discard'},'instagram'),{provider:'instagram',state:'active',account:{id:'42',displayName:'fixture'}});

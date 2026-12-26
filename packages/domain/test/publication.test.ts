@@ -4,7 +4,7 @@ import { DemoStore, runBatch, summarize, confirmRemote, cancel, type Request, ty
 const sample = ():Request => ({ workspaceId:'a',mediaId:'asset-1',mediaSha256:'f'.repeat(64),targets:[{platform:'instagram',accountId:'ig',caption:'texto',mode:'direct',consentedAt:'2026-12-24T12:00:00Z'},{platform:'facebook',accountId:'fb',caption:'texto',mode:'direct',consentedAt:'2026-12-24T12:00:00Z'},{platform:'tiktok',accountId:'tt',caption:'texto',mode:'draft',consentedAt:'2026-12-24T12:00:00Z'}] });
 const ok: Publisher = { async submit({target}) { return {kind:target.mode==='draft'?'draft_ready':'published',externalId:'remote-'+target.platform}; } };
 const provider = (r:Receipt): Publisher=>({async submit(){return r;}});
-const all = (p:Publisher)=>({instagram:p,facebook:p,tiktok:p});
+const all = (p:Publisher)=>({instagram:p,facebook:p,tiktok:p,threads:p});
 const newBatch=()=>new DemoStore().create(sample(),'1');
 test('same key and same body deduplicates',()=>{const s=new DemoStore();assert.equal(s.create(sample(),'1').id,s.create(sample(),'1').id);});
 test('destination order does not change fingerprint',()=>{const s=new DemoStore(),r=sample(),a=s.create(r,'1');r.targets.reverse();assert.equal(s.create(r,'1').id,a.id);});
@@ -26,3 +26,12 @@ test('cancel before remote submit',async()=>{const b=newBatch();for(const d of b
 test('cannot cancel already submitted job',async()=>{const b=newBatch();await runBatch(b,all(provider({kind:'submitted',externalId:'remote'})));assert.equal(cancel(b.deliveries[0]),false);});
 test('missing provider identifier becomes uncertain',async()=>{const b=newBatch();await runBatch(b,all(provider({kind:'submitted',externalId:' '})));assert.ok(b.deliveries.every(d=>d.status==='uncertain'));});
 test('destination consent snapshot is isolated from input changes',()=>{const r=sample(),b=new DemoStore().create(r,'1');r.targets[0].caption='changed';assert.equal(b.deliveries.find(d=>d.target.platform==='instagram')?.target.caption,'texto');});
+test('threads target publishes independently and rejects draft mode or tiktok privacy',async()=>{
+ const r=sample();r.targets.push({platform:'threads',accountId:'th-1',caption:'Hola Threads',mode:'direct',consentedAt:'2026-12-24T12:00:00Z'});
+ const b=new DemoStore().create(r,'th-key');
+ await runBatch(b,{...all(ok),facebook:provider({kind:'failed',reason:'bad'})});
+ assert.equal(b.deliveries.find(d=>d.target.platform==='threads')?.status,'published');
+ assert.equal(summarize(b),'partial');
+ assert.throws(()=>new DemoStore().create({...r,targets:[{platform:'threads',accountId:'th-1',caption:'x',mode:'draft',consentedAt:'2026-12-24T12:00:00Z'}]},'th-bad-mode'),/mode/i);
+ assert.throws(()=>new DemoStore().create({...r,targets:[{platform:'threads',accountId:'th-1',caption:'x',mode:'direct',privacy:'PUBLIC',consentedAt:'2026-12-24T12:00:00Z'}]},'th-bad-privacy'),/privacy/i);
+});

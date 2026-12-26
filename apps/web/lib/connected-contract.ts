@@ -1,4 +1,4 @@
-import type {Platform} from './demo.ts';
+import {PLATFORMS,type Platform} from './demo.ts';
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 export const isDemoId=(v:unknown):v is string=>typeof v==='string'&&uuid.test(v);
 export const isDemoCursor=(v:unknown):v is string=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,256}$/.test(v);
@@ -10,10 +10,10 @@ export type DemoPage={items:DemoHistoryItem[];nextCursor:string|null};
 export type DemoRequest={assetId:string;assetSha256:string;confirmed:true;consentedAt:string;targets:{platform:Platform;caption:string}[]};
 export type PendingDemo={key:string;body:DemoRequest};
 export function decodePublication(raw:unknown):DemoPublication{
- if(!record(raw)||raw.simulation!==true||!isDemoId(raw.id)||!Array.isArray(raw.deliveries)||raw.deliveries.length<1||raw.deliveries.length>3)throw new Error('Invalid simulation response');
+ if(!record(raw)||raw.simulation!==true||!isDemoId(raw.id)||!Array.isArray(raw.deliveries)||raw.deliveries.length<1||raw.deliveries.length>PLATFORMS.length)throw new Error('Invalid simulation response');
  const seen=new Set<string>(),ids=new Set<string>();const deliveries:DemoDelivery[]=[];
  for(const item of raw.deliveries){
-  if(!record(item)||!isDemoId(item.id)||ids.has(item.id)||typeof item.platform!=='string'||!['instagram','facebook','tiktok'].includes(item.platform)||seen.has(item.platform)||item.attempts!==1||item.simulatedRemoteId!=='SIMULATED-'+item.id||item.errorCode!==null)throw new Error('Invalid delivery');
+  if(!record(item)||!isDemoId(item.id)||ids.has(item.id)||typeof item.platform!=='string'||!PLATFORMS.includes(item.platform as Platform)||seen.has(item.platform)||item.attempts!==1||item.simulatedRemoteId!=='SIMULATED-'+item.id||item.errorCode!==null)throw new Error('Invalid delivery');
   const platform=item.platform as Platform,mode=platform==='tiktok'?'draft':'direct',status=platform==='tiktok'?'draft_ready':'published';
   if(item.mode!==mode||item.status!==status)throw new Error('Invalid delivery mode');
   seen.add(platform);ids.add(item.id);deliveries.push({id:item.id,platform,mode,status,attempts:1,simulatedRemoteId:'SIMULATED-'+item.id,errorCode:null});

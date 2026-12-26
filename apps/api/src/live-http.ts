@@ -17,7 +17,7 @@ export function createLiveHttp(origin:string,{auth,queue,media,meta,tiktok}:Live
   try{
    const token=sid(req);if(!token)throw new AuthError('AUTH_REQUIRED');const who=await auth.session(token);
    if(header(req,'x-social-workspace-view')!==who.workspaceId)return json(res,409,{error:{code:'SESSION_CHANGED'}});
-   if(path==='/api/live/connections'){const result=await Promise.allSettled([meta.deliveryView(who,token,'instagram'),meta.deliveryView(who,token,'facebook'),tiktok.deliveryView(who,token)]);return json(res,200,{simulation:false,connections:result.filter(v=>v.status==='fulfilled').map(v=>v.value)});}
+   if(path==='/api/live/connections'){const result=await Promise.allSettled([meta.deliveryView(who,token,'instagram'),meta.deliveryView(who,token,'facebook'),meta.deliveryView(who,token,'threads'),tiktok.deliveryView(who,token)]);return json(res,200,{simulation:false,connections:result.filter(v=>v.status==='fulfilled').map(v=>v.value)});}
    if(path==='/api/live/jobs'&&read)return json(res,200,{simulation:false,items:await queue.list(who)});
    if(byKey)return json(res,200,await queue.byKey(who,byKey[1]));
    if(match)return json(res,200,await queue.get(who,match[1]));

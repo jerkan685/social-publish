@@ -40,9 +40,9 @@ export function createMvpHttpsServer(tls:ServerOptions,originValue:string,auth:P
   if(path.startsWith('/api/live/')){if(!live)return reject(res,404,'NOT_FOUND');return void live.api(req,res);}
   if(path.startsWith('/provider-media/')){if(!live)return reject(res,404,'NOT_FOUND');return void live.grant(req,res);}
   if(path.startsWith('/oauth/')){
-   const provider=/^\/oauth\/(?:callback\/)?(instagram|facebook|tiktok)(?:\/|$)/.exec(path)?.[1];
+   const provider=/^\/oauth\/(?:callback\/)?(instagram|facebook|tiktok|threads)(?:\/|$)/.exec(path)?.[1];
    if(provider==='tiktok'&&tiktok)return void tiktok(req,res);
-   if((provider==='instagram'||provider==='facebook')&&meta)return void meta(req,res);
+   if((provider==='instagram'||provider==='facebook'||provider==='threads')&&meta)return void meta(req,res);
    return reject(res,404,'NOT_FOUND');
   }
   if(!['GET','HEAD','POST','PUT','DELETE'].includes(req.method??'')||!(/^\/$|^\/_next\/static\/[A-Za-z0-9_.\/-]+$|^\/api\/demo(?:\/[A-Za-z0-9_-]+)+$/.test(path)))return reject(res,404,'NOT_FOUND');

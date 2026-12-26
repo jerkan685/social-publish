@@ -8,12 +8,14 @@ import {MetaCredentialVault} from './meta-credential-vault.ts';
 import {ProviderCredentialVault} from './provider-credential-vault.ts';
 import {InstagramOAuthClient} from './instagram-oauth-client.ts';
 import {FacebookOAuthClient} from './facebook-oauth-client.ts';
+import {ThreadsOAuthClient} from './threads-oauth-client.ts';
 import {TikTokOAuthClient} from './tiktok-oauth-client.ts';
 import {createMvpHttpsServer,mvpOrigin} from './mvp-https.ts';
 import {LocalMediaStore,mediaConfig} from './media-store.ts';
 import {openLiveQueueStore} from './live-queue-store.ts';
 import {LiveCheckpointVault} from './live-checkpoint-vault.ts';
 import {InstagramReelClient,FacebookReelClient} from './meta-reels-client.ts';
+import {ThreadsVideoClient} from './threads-video-client.ts';
 import {TikTokDraftClient} from './tiktok-draft-client.ts';
 import {runLiveWorker} from './live-worker.ts';
 import {createLiveHttp} from './live-http.ts';
@@ -26,13 +28,14 @@ try{
  const mode=process.env.SOCIAL_MVP_MODE;if(mode!=='connections'&&mode!=='publish_trial')throw new Error('Explicit opt-in required');
  const origin=mvpOrigin(process.env.SOCIAL_MVP_ORIGIN??'');
  const providers=(process.env.SOCIAL_MVP_PROVIDERS??'').split(',');
- if(!providers.length||new Set(providers).size!==providers.length||providers.some(p=>!['instagram','facebook','tiktok'].includes(p)))throw new Error('Invalid providers');
+ if(!providers.length||new Set(providers).size!==providers.length||providers.some(p=>!['instagram','facebook','tiktok','threads'].includes(p)))throw new Error('Invalid providers');
  const pg=postgresConfig(process.env),base=await openPostgresStore(pg);close.push(()=>base.close());
  const auth=await openAuthStore(pg);close.push(()=>auth.close());
- const enabled=providers.filter((p):p is MetaProvider=>p==='instagram'||p==='facebook');
+ const enabled=providers.filter((p):p is MetaProvider=>p==='instagram'||p==='facebook'||p==='threads');
  const meta=enabled.length?await openMetaOAuthStore(pg,new MetaCredentialVault(keyring('SOCIAL_META_VAULT_FILE'),1),{
  ...(enabled.includes('instagram')?{instagram:new InstagramOAuthClient({clientId:process.env.SOCIAL_INSTAGRAM_CLIENT_ID??'',clientSecret:secret('SOCIAL_INSTAGRAM_SECRET_FILE'),redirectUri:origin+'/oauth/callback/instagram'})}:{}),
- ...(enabled.includes('facebook')?{facebook:new FacebookOAuthClient({clientId:process.env.SOCIAL_FACEBOOK_CLIENT_ID??'',clientSecret:secret('SOCIAL_FACEBOOK_SECRET_FILE'),redirectUri:origin+'/oauth/callback/facebook'})}:{})
+ ...(enabled.includes('facebook')?{facebook:new FacebookOAuthClient({clientId:process.env.SOCIAL_FACEBOOK_CLIENT_ID??'',clientSecret:secret('SOCIAL_FACEBOOK_SECRET_FILE'),redirectUri:origin+'/oauth/callback/facebook'})}:{}),
+ ...(enabled.includes('threads')?{threads:new ThreadsOAuthClient({clientId:process.env.SOCIAL_THREADS_CLIENT_ID??'',clientSecret:secret('SOCIAL_THREADS_SECRET_FILE'),redirectUri:origin+'/oauth/callback/threads'})}:{})
  }):undefined;
  if(meta)close.push(()=>meta.close());
  const tiktok=providers.includes('tiktok')?await openTikTokOAuthStore(pg,new ProviderCredentialVault(keyring('SOCIAL_TIKTOK_VAULT_FILE'),1),new TikTokOAuthClient({clientKey:process.env.SOCIAL_TIKTOK_CLIENT_KEY??'',clientSecret:secret('SOCIAL_TIKTOK_SECRET_FILE'),redirectUri:origin+'/oauth/callback/tiktok'})):undefined;
@@ -40,11 +43,11 @@ try{
  const port=Number(process.env.SOCIAL_MVP_PORT??'8443');if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('Invalid port');
  const controller=new AbortController();let live:Parameters<typeof createMvpHttpsServer>[5],worker:Parameters<typeof runLiveWorker>[0]|undefined;
  if(mode==='publish_trial'){
-  if(!meta||enabled.length!==2||!tiktok)throw new Error('All three providers required for publish trial');
+  if(!meta||!enabled.includes('instagram')||!enabled.includes('facebook')||!tiktok)throw new Error('Core providers required for publish trial');
   const root=mediaConfig(process.env);if(!root)throw new Error('Private media required');
   const media=new LocalMediaStore(root),queue=await openLiveQueueStore(pg,new LiveCheckpointVault(keyring('SOCIAL_LIVE_CHECKPOINT_KEY_FILE').get(1)!));close.push(()=>queue.close());
   live={api:createLiveHttp(origin,{auth,queue,media,meta,tiktok}),grant:createLiveMediaGrant(queue,media)};
-  worker={queue,media,meta,tiktok,origin,clients:{instagram:new InstagramReelClient(origin),facebook:new FacebookReelClient(secret('SOCIAL_FACEBOOK_SECRET_FILE')),tiktok:new TikTokDraftClient()}};
+  worker={queue,media,meta,tiktok,origin,clients:{instagram:new InstagramReelClient(origin),facebook:new FacebookReelClient(secret('SOCIAL_FACEBOOK_SECRET_FILE')),threads:new ThreadsVideoClient(origin),tiktok:new TikTokDraftClient()}};
  }
  const server=createMvpHttpsServer({key:file('SOCIAL_TLS_KEY_FILE',65536),cert:file('SOCIAL_TLS_CERT_FILE',65536)},origin,auth,{meta,enabled,tiktok},3000,live);
  await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',resolve);});

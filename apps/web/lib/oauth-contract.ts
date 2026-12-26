@@ -6,7 +6,7 @@ const record=(v:unknown):v is Record<string,unknown>=>typeof v==='object'&&v!==n
 function scopes(s:unknown):string[]{if(!Array.isArray(s)||s.length>10||s.some(v=>typeof v!=='string'||!/^[-a-z0-9_.]{1,100}$/.test(v))||new Set(s).size!==s.length)throw new Error('Invalid scopes');return [...s];}
 function date(v:unknown):v is string{return typeof v==='string'&&new Date(v).toISOString()===v;}
 export function decodeConnections(raw:unknown):SandboxConnection[]{
- if(!record(raw)||raw.simulation!==true||!Array.isArray(raw.connections)||raw.connections.length!==3)throw new Error('Invalid connections');
+ if(!record(raw)||raw.simulation!==true||!Array.isArray(raw.connections)||raw.connections.length!==PLATFORMS.length)throw new Error('Invalid connections');
  const seen=new Set<Platform>();return raw.connections.map(v=>{
   if(!record(v)||v.simulation!==true||!validPlatform(v.platform)||seen.has(v.platform)||!['disconnected','connected_simulated','reconnect_required'].includes(v.status as string))throw new Error('Invalid connection');
   const requiredScopes=scopes(v.requiredScopes),grantedScopes=scopes(v.grantedScopes),status=v.status as SandboxConnection['status'];

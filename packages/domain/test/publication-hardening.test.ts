@@ -10,7 +10,7 @@ const sample = (): Request => ({
 });
 const create = () => new DemoStore().create(sample(), 'idempotency-1');
 const publisher = (value: unknown): Publisher => ({ async submit() { return value as Receipt; } });
-const all = (p: Publisher) => ({instagram:p,facebook:p,tiktok:p});
+const all = (p: Publisher) => ({instagram:p,facebook:p,tiktok:p,threads:p});
 const domainReject = (fn:()=>unknown, code:string) => assert.throws(fn, (e:unknown) =>
   e instanceof Error && (e as Error & { code?:string }).code === code);
 

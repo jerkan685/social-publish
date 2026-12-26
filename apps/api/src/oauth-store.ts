@@ -6,7 +6,7 @@ import type {Platform} from '../../../packages/domain/src/publication.ts';
 import {AuthError,validToken,type Identity} from './auth-store.ts';
 export type OAuthErrorCode='OAUTH_INVALID'|'OAUTH_STATE_INVALID'|'OAUTH_UNAVAILABLE';
 export class OAuthError extends Error{constructor(readonly code:OAuthErrorCode){super(code);}}
-const version='003_demo_oauth',migrationUrl=new URL('../../../../../../db/migrations/003_demo_oauth.sql',import.meta.url);
+const migrations=[['003_demo_oauth',new URL('../../../../../../db/migrations/003_demo_oauth.sql',import.meta.url)],['009_demo_oauth_threads',new URL('../../../../../../db/migrations/009_demo_oauth_threads.sql',import.meta.url)]] as const;
 const hash=(value:string)=>createHash('sha256').update(value,'ascii').digest('hex');
 const tokenPattern=/^[a-f0-9]{64}$/;
 const record=(value:unknown):value is Record<string,unknown>=>typeof value==='object'&&value!==null&&!Array.isArray(value);
@@ -36,7 +36,7 @@ export class PostgresOAuthStore{
   let c:PoolClient|undefined,discard=false;try{c=await this.pool.connect();await c.query('BEGIN');await c.query("SET LOCAL lock_timeout='5s'");const value=await work(c);await c.query('COMMIT');return value;}
   catch(e){if(c)try{await c.query('ROLLBACK');}catch{discard=true;}if(e instanceof OAuthError||e instanceof AuthError)throw e;throw new OAuthError('OAUTH_UNAVAILABLE');}finally{c?.release(discard);}
  }
- async migrate(){const sql=readFileSync(migrationUrl,'utf8'),checksum=createHash('sha256').update(sql,'utf8').digest('hex');await this.tx(async c=>{await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['socialpublish:demo:migrations']);const r=await c.query('SELECT checksum FROM sp_demo_schema_migrations WHERE version=$1',[version]);if(r.rowCount){if(r.rows[0].checksum!==checksum)throw new OAuthError('OAUTH_UNAVAILABLE');return;}await c.query(sql);await c.query('INSERT INTO sp_demo_schema_migrations(version,checksum) VALUES($1,$2)',[version,checksum]);});}
+ async migrate(){await this.tx(async c=>{await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['socialpublish:demo:migrations']);for(const [ver,url] of migrations){const sql=readFileSync(url,'utf8'),checksum=createHash('sha256').update(sql,'utf8').digest('hex');const r=await c.query('SELECT checksum FROM sp_demo_schema_migrations WHERE version=$1',[ver]);if(r.rowCount){if(r.rows[0].checksum!==checksum)throw new OAuthError('OAUTH_UNAVAILABLE');continue;}await c.query(sql);await c.query('INSERT INTO sp_demo_schema_migrations(version,checksum) VALUES($1,$2)',[ver,checksum]);}});}
  private async session(c:PoolClient,who:Identity,token:unknown){
   if(!validToken(token))throw new AuthError('AUTH_REQUIRED');const hashed=hash(token);
   const r=await c.query('SELECT token_hash FROM sp_demo_sessions WHERE token_hash=$1 AND user_id=$2 AND workspace_id=$3 AND expires_at>now() FOR SHARE',[hashed,who.userId,who.workspaceId]);if(!r.rowCount)throw new AuthError('AUTH_REQUIRED');return hashed;

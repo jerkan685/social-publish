@@ -15,6 +15,7 @@ async function credential(config:WorkerConfig,claim:LiveClaim):Promise<DeliveryC
  const r=await config.meta.deliveryCredential(who,claim.platform,expected);
  if(r.credential.provider==='instagram'&&claim.platform==='instagram')return {platform:'instagram',credential:r.credential};
  if(r.credential.provider==='facebook'&&claim.platform==='facebook')return {platform:'facebook',credential:r.credential};
+ if(r.credential.provider==='threads'&&claim.platform==='threads')return {platform:'threads',credential:r.credential};
  throw new Error('Connection changed');
 }
 export async function executeClaim(config:WorkerConfig,claim:LiveClaim):Promise<DeliveryCheckpoint>{
@@ -27,7 +28,7 @@ export async function executeClaim(config:WorkerConfig,claim:LiveClaim):Promise<
   return await config.media.withVerifiedFile(claim.workspace_id,claim.media_id,claim.media_sha256,async file=>{
    if(file.receipt.bytes!==claim.media_bytes||file.receipt.info.codec!=='h264'||file.receipt.info.container!=='mp4-mov')return blocked('REJECTED');
    let grant:string|undefined;
-   if(claim.platform==='instagram'&&claim.stage==='initialize'){const token=randomBytes(32).toString('hex');await config.queue.issueGrant(claim,token);grant=config.origin+'/provider-media/'+token;}
+   if((claim.platform==='instagram'||claim.platform==='threads')&&claim.stage==='initialize'){const token=randomBytes(32).toString('hex');await config.queue.issueGrant(claim,token);grant=config.origin+'/provider-media/'+token;}
    return stepDelivery(current,{size:file.receipt.bytes,caption:claim.caption,isAiGenerated:claim.is_ai_generated,approvedMode:claim.mode,mediaGrant:grant},authorization,{size:file.receipt.bytes,mime:'video/mp4',readRange:file.readRange,stream:file.stream},config.clients);
   });
  }catch{return blocked('UNCERTAIN');}

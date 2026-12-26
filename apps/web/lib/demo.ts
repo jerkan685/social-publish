@@ -1,19 +1,20 @@
-export type Platform = 'instagram' | 'facebook' | 'tiktok';
-export const PLATFORMS = ['instagram','facebook','tiktok'] as const;
+export type Platform = 'instagram' | 'facebook' | 'tiktok' | 'threads';
+export const PLATFORMS = ['instagram','facebook','tiktok','threads'] as const;
 export const PLATFORM_INFO = {
   instagram: { name: 'Instagram', account: '@estudio.demo', format: 'Reels', cap: 2200 },
   facebook: { name: 'Facebook', account: 'Página demo', format: 'Reels', cap: 2200 },
   tiktok: { name: 'TikTok', account: '@estudio.demo', format: 'Borrador', cap: 2200 },
+  threads: { name: 'Threads', account: '@estudio.demo', format: 'Video', cap: 500 },
 } as const;
 export type Outcome = 'processing' | 'published' | 'draft_ready' | 'retryable' | 'uncertain';
 export type Scenario = 'success' | 'partial' | 'uncertain';
-export type Target = {platform: Platform; caption: string; mode: 'reel' | 'draft'; status: Outcome; attempts: number};
+export type Target = {platform: Platform; caption: string; mode: 'reel' | 'draft' | 'video'; status: Outcome; attempts: number};
 export type Batch = {id: string; title: string; when: string; scenario: Scenario; targets: Target[]};
 export type Media = {name: string; bytes: number; duration: number; width: number; height: number};
 export const MAX_DEMO_BYTES = 100 * 1024 * 1024;
 export const MAX_DEMO_SECONDS = 180;
 export const DEMO_HISTORY_KEY = 'socialpublish.demo.history.v1';
-export const emptyCaptions = (): Record<Platform,string> => ({instagram:'',facebook:'',tiktok:''});
+export const emptyCaptions = (): Record<Platform,string> => ({instagram:'',facebook:'',tiktok:'',threads:''});
 
 export function validateFile(file: Pick<File,'type'|'size'|'name'>): string | null {
   if (!Number.isSafeInteger(file.size) || file.size < 0) return 'El tamaño del archivo no es válido.';
@@ -57,7 +58,7 @@ export function makeBatch(id: string, media: Media, destinations: readonly Platf
   if (errors.length) throw new Error(errors.join(' '));
   return {id, title: media.name, when, scenario, targets: unique.map(platform => ({
     platform, caption: (overrides[platform].trim() || base.trim()),
-    mode: platform === 'tiktok' ? 'draft' : 'reel', status:'processing', attempts:1,
+    mode: platform === 'tiktok' ? 'draft' : platform === 'threads' ? 'video' : 'reel', status:'processing', attempts:1,
   }))};
 }
 
@@ -112,13 +113,14 @@ function restoredTarget(value:unknown,scenario:Scenario,preserveProcessing:boole
   const canRetry=platform==='facebook'&&scenario==='partial';
   if(!validCaption(value.caption,platform)|| !Number.isInteger(value.attempts) ||
       (value.attempts!==1&&!(canRetry&&value.attempts===2)))return null;
-  if(value.mode!==(platform==='tiktok'?'draft':'reel'))return null;
+  const expectedMode = platform==='tiktok'?'draft':platform==='threads'?'video':'reel';
+  if(value.mode!==expectedMode)return null;
   const status=value.status;
   if(status==='published' && (platform==='tiktok'|| (scenario==='uncertain'&&platform==='instagram') || (canRetry&&value.attempts!==2)))return null;
   if(status==='draft_ready'&&platform!=='tiktok')return null;
   if(status==='retryable'&&(!canRetry||value.attempts!==1))return null;
   if(status!=='processing'&&status!=='published'&&status!=='draft_ready'&&status!=='retryable'&&status!=='uncertain')return null;
-  return {platform,caption:value.caption,mode:platform==='tiktok'?'draft':'reel',status:status==='processing'&&!preserveProcessing?'uncertain':status,attempts:value.attempts as number};
+  return {platform,caption:value.caption,mode:expectedMode,status:status==='processing'&&!preserveProcessing?'uncertain':status,attempts:value.attempts as number};
 }
 export function restoreHistory(raw:string|null,options:{preserveProcessing?:boolean}={}):{batches:Batch[];rejected:number}{
   if(!raw)return {batches:[],rejected:0};
@@ -136,7 +138,7 @@ export function restoreHistory(raw:string|null,options:{preserveProcessing?:bool
       if(!record(value)||!validId(value.id)||counts.get(value.id)!==1||
          typeof value.title!=='string'||value.title.length<1||value.title.length>1024||
          !validDate(value.when)||!validScenario(value.scenario)||!Array.isArray(value.targets)||
-         !value.targets.length||value.targets.length>3){rejected++;continue;}
+         !value.targets.length||value.targets.length>PLATFORMS.length){rejected++;continue;}
       const targets:Target[]=[];
       for(const rawTarget of value.targets){
         const target=restoredTarget(rawTarget,value.scenario,options.preserveProcessing===true);

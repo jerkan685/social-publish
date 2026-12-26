@@ -43,15 +43,15 @@ function project(batch:Batch):DemoView{
  return validateView(view,batch.id);
 }
 export async function settleDemo(request:Request,key:string):Promise<DemoView>{
- const batch=new DemoStore().create(request,key);await runBatch(batch,{instagram:simulated,facebook:simulated,tiktok:simulated});return project(batch);
+ const batch=new DemoStore().create(request,key);await runBatch(batch,{instagram:simulated,facebook:simulated,tiktok:simulated,threads:simulated});return project(batch);
 }
 const record=(value:unknown):value is Record<string,unknown>=>typeof value==='object'&&value!==null&&!Array.isArray(value);
 /** Rebuild the public response: a malformed persistent record fails closed and no extra fields escape. */
 export function validateView(raw:unknown,expectedId:string):DemoView{
- if(!record(raw)||raw.simulation!==true||raw.id!==expectedId||!uuidPattern.test(expectedId)||!Array.isArray(raw.deliveries)||raw.deliveries.length<1||raw.deliveries.length>3)throw new StoreFailure('STORE_UNAVAILABLE');
+ if(!record(raw)||raw.simulation!==true||raw.id!==expectedId||!uuidPattern.test(expectedId)||!Array.isArray(raw.deliveries)||raw.deliveries.length<1||raw.deliveries.length>4)throw new StoreFailure('STORE_UNAVAILABLE');
  const ids=new Set<string>(),platforms=new Set<Platform>();const deliveries:DemoDelivery[]=[];
  for(const item of raw.deliveries){
-  if(!record(item)||typeof item.id!=='string'||!uuidPattern.test(item.id)||ids.has(item.id)||!['instagram','facebook','tiktok'].includes(item.platform as string)||platforms.has(item.platform as Platform)||item.attempts!==1||item.simulatedRemoteId!=='SIMULATED-'+item.id||item.errorCode!==null)throw new StoreFailure('STORE_UNAVAILABLE');
+  if(!record(item)||typeof item.id!=='string'||!uuidPattern.test(item.id)||ids.has(item.id)||!['instagram','facebook','tiktok','threads'].includes(item.platform as string)||platforms.has(item.platform as Platform)||item.attempts!==1||item.simulatedRemoteId!=='SIMULATED-'+item.id||item.errorCode!==null)throw new StoreFailure('STORE_UNAVAILABLE');
   const platform=item.platform as Platform,mode=platform==='tiktok'?'draft' as const:'direct' as const,status=platform==='tiktok'?'draft_ready' as const:'published' as const;
   if(item.mode!==mode||item.status!==status)throw new StoreFailure('STORE_UNAVAILABLE');
   ids.add(item.id);platforms.add(platform);deliveries.push({id:item.id,platform,mode,status,attempts:1,simulatedRemoteId:'SIMULATED-'+item.id,errorCode:null});

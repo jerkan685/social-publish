@@ -17,7 +17,7 @@ export function queueSummary(items:QueueDelivery[]):QueueSummary{
  return ok?'partial':'failed';
 }
 export function decodeQueue(raw:unknown):QueueView{
- if(!record(raw)||raw.simulation!==true||raw.queue!==true||!isDemoId(raw.id)||!validDate(raw.createdAt)||!Array.isArray(raw.deliveries)||raw.deliveries.length<1||raw.deliveries.length>3)throw new Error('Invalid queue');
+ if(!record(raw)||raw.simulation!==true||raw.queue!==true||!isDemoId(raw.id)||!validDate(raw.createdAt)||!Array.isArray(raw.deliveries)||raw.deliveries.length<1||raw.deliveries.length>PLATFORMS.length)throw new Error('Invalid queue');
  const seen=new Set<Platform>(),ids=new Set<string>();const deliveries:QueueDelivery[]=[];
  for(const v of raw.deliveries){
   if(!record(v)||!isDemoId(v.id)||ids.has(v.id)||!PLATFORMS.includes(v.platform as Platform)||seen.has(v.platform as Platform)||!statuses.includes(v.status as QueueStatus)||!Number.isInteger(v.attempts)||Number(v.attempts)<0||Number(v.attempts)>3)throw new Error('Invalid job');

@@ -14,7 +14,7 @@ export type QueueView={simulation:true;queue:true;id:string;createdAt:string;sta
 type BatchRow={id:string;workspace_id:string;owner_id:string;media_id:string;media_sha256:string;consented_at:Date;scenario:QueueScenario;created_at:Date;payload_fingerprint:string};
 type JobRow={id:string;batch_id:string;workspace_id:string;platform:Platform;status:QueueStatus;attempts:number;due_at:Date;lease_token:string|null;lease_until:Date|null;error_code:DeliveryError|null};
 export type Claim=JobRow&{media_id:string;media_sha256:string;consented_at:Date;scenario:QueueScenario;observed_at:Date};
-const version='004_demo_queue',migrationUrl=new URL('../../../../../../db/migrations/004_demo_queue.sql',import.meta.url);
+const migrations=[['004_demo_queue',new URL('../../../../../../db/migrations/004_demo_queue.sql',import.meta.url)],['010_demo_queue_threads',new URL('../../../../../../db/migrations/010_demo_queue_threads.sql',import.meta.url)]] as const;
 const validity=(id:string)=>MEDIA_UUID.test(id);
 export function queueEnabled(env:NodeJS.ProcessEnv):boolean{const mode=env.SOCIAL_QUEUE_MODE??'off';if(mode!=='off'&&mode!=='local')throw new QueueError('QUEUE_INVALID');return mode==='local';}
 export class PostgresQueueStore{
@@ -23,11 +23,11 @@ export class PostgresQueueStore{
   let c:PoolClient|undefined,discard=false;try{c=await this.pool.connect();await c.query('BEGIN');await c.query("SET LOCAL lock_timeout='5s'");const result=await work(c);await c.query('COMMIT');return result;}
   catch(e){if(c)try{await c.query('ROLLBACK');}catch{discard=true;}if(e instanceof QueueError||e instanceof DomainError||e instanceof StoreFailure||e instanceof MediaError)throw e;throw new QueueError('QUEUE_UNAVAILABLE');}finally{c?.release(discard);}
  }
- async migrate(){const sql=readFileSync(migrationUrl,'utf8'),checksum=createHash('sha256').update(sql).digest('hex');await this.tx(async c=>{await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['socialpublish:demo:migrations']);const r=await c.query('SELECT checksum FROM sp_demo_schema_migrations WHERE version=$1',[version]);if(r.rowCount){if(r.rows[0].checksum!==checksum)throw new QueueError('QUEUE_UNAVAILABLE');return;}await c.query(sql);await c.query('INSERT INTO sp_demo_schema_migrations(version,checksum) VALUES($1,$2)',[version,checksum]);});}
+ async migrate(){await this.tx(async c=>{await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['socialpublish:demo:migrations']);for(const [ver,url] of migrations){const sql=readFileSync(url,'utf8'),checksum=createHash('sha256').update(sql).digest('hex');const r=await c.query('SELECT checksum FROM sp_demo_schema_migrations WHERE version=$1',[ver]);if(r.rowCount){if(r.rows[0].checksum!==checksum)throw new QueueError('QUEUE_UNAVAILABLE');continue;}await c.query(sql);await c.query('INSERT INTO sp_demo_schema_migrations(version,checksum) VALUES($1,$2)',[ver,checksum]);}});}
  private async lock(c:PoolClient,workspace:string){await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['socialpublish:demo:queue:'+workspace]);}
  private project(batch:BatchRow,jobs:JobRow[]):QueueView{
   const deliveries=jobs.filter(j=>j.batch_id===batch.id&&j.workspace_id===batch.workspace_id).map((j):QueueDelivery=>({id:j.id,platform:j.platform,mode:j.platform==='tiktok'?'draft':'direct',status:j.status,attempts:j.attempts,errorCode:j.error_code,nextAttemptAt:j.status==='retry_wait'?j.due_at.toISOString():null}));
-  if(!deliveries.length||deliveries.length>3)throw new QueueError('QUEUE_UNAVAILABLE');
+  if(!deliveries.length||deliveries.length>4)throw new QueueError('QUEUE_UNAVAILABLE');
   return {id:batch.id,simulation:true,queue:true,createdAt:batch.created_at.toISOString(),status:summarizeQueue(deliveries.map(j=>j.status)),deliveries};
  }
  private async views(c:PoolClient,who:Identity,rows:BatchRow[]){

@@ -1,6 +1,6 @@
 import {isIP} from 'node:net';
 
-export type MetaNetwork='instagram'|'facebook';
+export type MetaNetwork='instagram'|'facebook'|'threads';
 const domain=/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 function validDomain(host:string){return domain.test(host)&&!isIP(host)&&!/\.(local|internal|localhost)$/.test(host);}
 /** Configuration identity is public metadata, not a password or a token.
