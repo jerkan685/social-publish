@@ -18,6 +18,7 @@ const details:Record<Platform,{description:string;feature:string}>={
   tiktok:{description:'Prepara tus videos para TikTok y publícalos según los permisos disponibles.',feature:'Borrador en demo · Direct Post sujeto a aprobación'},
   threads:{description:'Publica videos en tu perfil personal o de creador de Threads.',feature:'Autorización independiente · Video hasta 500 caracteres'},
   youtube:{description:'Sube videos verticales a tu canal personal o de marca como YouTube Shorts.',feature:'Autorización Google OAuth · Visibilidad explícita'},
+  bilibili:{description:'Sube y envía videos a tu cuenta de Bilibili mediante Open Platform.',feature:'Autorización Bilibili Open Platform · Sujeto a moderación'},
 };
 function Logo(){return <div className="guide-brand"><span className="guide-brand-icon"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M8 20 14.8 7.5l4.2 8.2 5.5-3.7L21 25l-5.2-5.4-3.6 4.9z" fill="white"/><circle cx="24.4" cy="7.5" r="2.4" fill="#C4B5FD"/></svg></span><span>Social<span>Publish.</span><small>STUDIO</small></span></div>}
 function NetworkMark({platform}:{platform:Platform}) {return <span className={`platform-icon ${platform}`}><Icon name={platform}/></span>}
@@ -62,7 +63,7 @@ export function Onboarding({state,onNext,onBack,onSkip,onToggle,reopened,storage
           <div className="guide-eyebrow"><Icon name={steps[step].icon}/> PASO {step+1} DE 4 · {steps[step].title.toUpperCase()}</div>
           <h1 ref={titleRef} tabIndex={-1} id="guide-title">{title.split('\n').map((line,i)=><span key={line} className={i?'guide-title-accent':''}>{line}</span>)}</h1>
           {step===0&&<>
-            <p className="guide-intro">Bienvenido a SocialPublish. En unos segundos vas a descubrir cómo preparar un video y distribuirlo a Instagram, Facebook, TikTok, Threads y YouTube Shorts desde un único panel.</p>
+            <p className="guide-intro">Bienvenido a SocialPublish. En unos segundos vas a descubrir cómo preparar un video y distribuirlo a Instagram, Facebook, TikTok, Threads, YouTube Shorts y Bilibili desde un único panel.</p>
             <div className="guide-feature-list">
               <Feature icon="upload" title="Sube una sola vez" text="Previsualiza el archivo y prepara el contenido sin repetir cargas."/>
               <Feature icon="link" title="Redes independientes" text="Cada cuenta conserva su autorización, opciones y estado."/>

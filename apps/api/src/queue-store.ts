@@ -14,7 +14,7 @@ export type QueueView={simulation:true;queue:true;id:string;createdAt:string;sta
 type BatchRow={id:string;workspace_id:string;owner_id:string;media_id:string;media_sha256:string;consented_at:Date;scenario:QueueScenario;created_at:Date;payload_fingerprint:string};
 type JobRow={id:string;batch_id:string;workspace_id:string;platform:Platform;status:QueueStatus;attempts:number;due_at:Date;lease_token:string|null;lease_until:Date|null;error_code:DeliveryError|null};
 export type Claim=JobRow&{media_id:string;media_sha256:string;consented_at:Date;scenario:QueueScenario;observed_at:Date};
-const migrations=[['004_demo_queue',new URL('../../../../../../db/migrations/004_demo_queue.sql',import.meta.url)],['010_demo_queue_threads',new URL('../../../../../../db/migrations/010_demo_queue_threads.sql',import.meta.url)],['014_demo_queue_youtube',new URL('../../../../../../db/migrations/014_demo_queue_youtube.sql',import.meta.url)]] as const;
+const migrations=[['004_demo_queue',new URL('../../../../../../db/migrations/004_demo_queue.sql',import.meta.url)],['010_demo_queue_threads',new URL('../../../../../../db/migrations/010_demo_queue_threads.sql',import.meta.url)],['014_demo_queue_youtube',new URL('../../../../../../db/migrations/014_demo_queue_youtube.sql',import.meta.url)],['018_demo_queue_bilibili',new URL('../../../../../../db/migrations/018_demo_queue_bilibili.sql',import.meta.url)]] as const;
 const validity=(id:string)=>MEDIA_UUID.test(id);
 export function queueEnabled(env:NodeJS.ProcessEnv):boolean{const mode=env.SOCIAL_QUEUE_MODE??'off';if(mode!=='off'&&mode!=='local')throw new QueueError('QUEUE_INVALID');return mode==='local';}
 export class PostgresQueueStore{
@@ -27,7 +27,7 @@ export class PostgresQueueStore{
  private async lock(c:PoolClient,workspace:string){await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['socialpublish:demo:queue:'+workspace]);}
  private project(batch:BatchRow,jobs:JobRow[]):QueueView{
   const deliveries=jobs.filter(j=>j.batch_id===batch.id&&j.workspace_id===batch.workspace_id).map((j):QueueDelivery=>({id:j.id,platform:j.platform,mode:j.platform==='tiktok'?'draft':'direct',status:j.status,attempts:j.attempts,errorCode:j.error_code,nextAttemptAt:j.status==='retry_wait'?j.due_at.toISOString():null}));
-  if(!deliveries.length||deliveries.length>5)throw new QueueError('QUEUE_UNAVAILABLE');
+  if(!deliveries.length||deliveries.length>6)throw new QueueError('QUEUE_UNAVAILABLE');
   return {id:batch.id,simulation:true,queue:true,createdAt:batch.created_at.toISOString(),status:summarizeQueue(deliveries.map(j=>j.status)),deliveries};
  }
  private async views(c:PoolClient,who:Identity,rows:BatchRow[]){
@@ -65,7 +65,7 @@ export class PostgresQueueStore{
   return this.tx(async c=>{const r=await c.query(`UPDATE sp_demo_queue_jobs SET status=$1,error_code=$2,due_at=clock_timestamp()+make_interval(secs=>COALESCE($3::int,0)),lease_token=NULL,lease_until=NULL,updated_at=clock_timestamp() WHERE id=$4 AND workspace_id=$5 AND status='processing' AND lease_token=$6 AND lease_until>clock_timestamp() AND attempts=$7 RETURNING id`,[next.status,next.error,next.delaySeconds,claim.id,claim.workspace_id,claim.lease_token,claim.attempts]);if(r.rowCount){await c.query('INSERT INTO sp_demo_queue_events(workspace_id,job_id,kind,attempt,error_code) VALUES($1,$2,$3,$4,$5)',[claim.workspace_id,claim.id,next.status,claim.attempts,next.error]);return true;}return false;});
  }
  async retryNow(who:Identity,batch:string,platform:unknown){
-  if(!validity(batch)||!['instagram','facebook','tiktok'].includes(platform as string))throw new QueueError('QUEUE_INVALID');
+  if(!validity(batch)||!['instagram','facebook','tiktok','threads','youtube','bilibili'].includes(platform as string))throw new QueueError('QUEUE_INVALID');
   return this.tx(async c=>{const b=await c.query('SELECT id FROM sp_demo_queue_batches WHERE workspace_id=$1 AND owner_id=$2 AND id=$3',[who.workspaceId,who.userId,batch]);if(!b.rowCount)throw new QueueError('QUEUE_NOT_FOUND');
    const r=await c.query<{id:string;attempts:number}>("UPDATE sp_demo_queue_jobs SET due_at=clock_timestamp(),updated_at=clock_timestamp() WHERE workspace_id=$1 AND batch_id=$2 AND platform=$3 AND status='retry_wait' AND attempts<$4 AND due_at>clock_timestamp() RETURNING id,attempts",[who.workspaceId,batch,platform,QUEUE_MAX_ATTEMPTS]);if(r.rowCount){await c.query("INSERT INTO sp_demo_queue_events(workspace_id,job_id,kind,attempt) VALUES($1,$2,'retry_requested',$3)",[who.workspaceId,r.rows[0].id,r.rows[0].attempts]);return {ok:true};}const waiting=await c.query("SELECT id FROM sp_demo_queue_jobs WHERE workspace_id=$1 AND batch_id=$2 AND platform=$3 AND status='retry_wait' AND attempts<$4",[who.workspaceId,batch,platform,QUEUE_MAX_ATTEMPTS]);if(!waiting.rowCount)throw new QueueError('QUEUE_UNSAFE_RETRY');return {ok:true};});
  }

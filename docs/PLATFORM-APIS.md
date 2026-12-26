@@ -44,6 +44,15 @@ Documentación oficial:
 - https://developers.google.com/youtube/v3/guides/using_resumable_upload_protocol
 - https://developers.google.com/youtube/v3/docs/videos/insert
 
+## Bilibili (Open Platform)
+
+Requiere una aplicación registrada y aprobada en Bilibili Open Platform (`openhome.bilibili.com`, sujeto a verificación de identidad real o entidad empresarial en China continental). Autorización independiente mediante OAuth 2.0 (`account.bilibili.com/pc/account-zn/auth`, `api.bilibili.com/x/account-oauth2/v1/token` y `refresh_token`) con permisos `USER_INFO` y `ARC_BASE`.
+
+Flujo oficial de publicación (`member.bilibili.com/arcopen/...` firmado con HMAC-SHA256 v2.0): inicializar carga (`archive/video/init`) para obtener `upload_token`, transferir fragmentos binarios `application/octet-stream` (8 MiB) al CDN `openupos.bilivideo.com/video/v2/upload` sin enviar `access-token` ni cabeceras de firma, consolidar (`archive/video/complete`), enviar metadatos (`archive/add-by-utoken`: título ≤ 80 caracteres, descripción ≤ 2000 caracteres, etiquetas y categoría) para obtener `resource_id`, y consultar `archive/view` hasta confirmar aprobación de moderación (`state = 0`).
+
+Documentación oficial:
+- https://openhome.bilibili.com/doc/4/0c532c6a-e6fb-0aff-8021-905ae2409095
+
 ## TikTok
 
 Hay dos productos del Content Posting API:

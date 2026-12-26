@@ -15,6 +15,7 @@
     "test:tiktok:postgres": "npm run build && node --test dist/apps/api/test/tiktok-store.integration.js",
     "test:tiktok:https": "npm run build && node --test dist/apps/api/test/tiktok-https.integration.js",
     "test:youtube:postgres": "npm run build && node --test dist/apps/api/test/youtube-oauth-store.integration.js",
+    "test:bilibili:postgres": "npm run build && node --test dist/apps/api/test/bilibili-oauth-store.integration.js",
     "test:live:postgres": "npm run build && node --test dist/apps/api/test/live-queue.integration.js"
   },
   "type": "module",

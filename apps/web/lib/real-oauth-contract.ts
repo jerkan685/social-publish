@@ -14,7 +14,7 @@ export function decodeRealStatus(v:unknown,provider:Platform):RealStatus{
  if((state==='selection_required'||state==='selecting')&&provider!=='facebook'||state==='revoking'&&provider!=='tiktok'&&provider!=='youtube')throw new Error('Invalid status');
  let account:RealStatus['account'];
  if(v.account!==undefined){
-  if(provider==='tiktok'||state!=='active'||!record(v.account)||typeof v.account.id!=='string'||!(provider==='youtube'?/^[A-Za-z0-9_-]{2,64}$/: /^\d{1,32}$/).test(v.account.id)||v.account.displayName!==undefined&&(typeof v.account.displayName!=='string'||v.account.displayName.length>200))throw new Error('Invalid account');
+  if(provider==='tiktok'||state!=='active'||!record(v.account)||typeof v.account.id!=='string'||!((provider==='youtube'||provider==='bilibili')?/^[A-Za-z0-9_-]{2,64}$/:/^\d{1,32}$/).test(v.account.id)||v.account.displayName!==undefined&&(typeof v.account.displayName!=='string'||v.account.displayName.length>200))throw new Error('Invalid account');
   account={id:v.account.id,...(typeof v.account.displayName==='string'?{displayName:v.account.displayName}:{})};
  }
  return {provider,state,...(account?{account}:{})};

@@ -7,7 +7,7 @@ Este incremento conecta el panel Next.js a los tres protocolos OAuth oficiales y
 - Un dominio HTTPS propio y certificado válido para ese host, registrado con cada proveedor. El servidor Node termina TLS; el listener se enlaza solamente a loopback, por defecto puerto 8443. Si se prepara acceso externo, se requiere un ingreso TCP en 443 que preserve la negociación TLS (no reescritura de cabeceras ni terminación HTTP en un proxy).
 - PostgreSQL compartido con el API privado de autenticación; Next y API en loopback (puertos 3000 y 3001). Nunca exponer directamente estos puertos.
 - Cuenta SocialPublish de prueba previamente registrada localmente antes de habilitar esta modalidad. Registro público deshabilitado. El modo no sustituye administración de usuarios, recuperación, revisión de seguridad y despliegue productivo.
-- Una aplicación de prueba por proveedor, claves, permisos y callbacks registrados: `https://DOMINIO/oauth/callback/instagram`, `/oauth/callback/facebook`, `/oauth/callback/threads`, `/oauth/callback/tiktok`, `/oauth/callback/youtube`. Consultar [Instagram](INSTAGRAM-OAUTH-CONNECTOR.md), [Facebook](FACEBOOK-OAUTH-CONNECTOR.md), [Threads](THREADS-OAUTH-CONNECTOR.md), [TikTok](TIKTOK-OAUTH-CONNECTOR.md) y [YouTube](YOUTUBE-OAUTH-CONNECTOR.md).
+- Una aplicación de prueba por proveedor, claves, permisos y callbacks registrados: `https://DOMINIO/oauth/callback/instagram`, `/oauth/callback/facebook`, `/oauth/callback/threads`, `/oauth/callback/tiktok`, `/oauth/callback/youtube`, `/oauth/callback/bilibili`. Consultar [Instagram](INSTAGRAM-OAUTH-CONNECTOR.md), [Facebook](FACEBOOK-OAUTH-CONNECTOR.md), [Threads](THREADS-OAUTH-CONNECTOR.md), [TikTok](TIKTOK-OAUTH-CONNECTOR.md), [YouTube](YOUTUBE-OAUTH-CONNECTOR.md) y [Bilibili](BILIBILI-OAUTH-CONNECTOR.md).
 - Secretos en archivos privados fuera del checkout, sin logs, sin enviarlos al navegador. Dos llaves AES-256 independientes, distintas de las de sandbox, cada archivo con 64 caracteres hexadecimales. No compartir ni regenerar una llave que cifra conexiones existentes.
 
 ## Configuración del entorno privado
@@ -32,7 +32,7 @@ El ingreso HTTPS (tercer proceso) comparte las variables PostgreSQL; establecer:
 |---|---|
 | SOCIAL_MVP_MODE | connections |
 | SOCIAL_MVP_ORIGIN | HTTPS exacto, sin barra final ni puerto |
-| SOCIAL_MVP_PROVIDERS | instagram,facebook,threads,tiktok,youtube o subconjunto |
+| SOCIAL_MVP_PROVIDERS | instagram,facebook,threads,tiktok,youtube,bilibili o subconjunto |
 | SOCIAL_MVP_PORT | 8443 por defecto; puerto loopback ≥1024 |
 | SOCIAL_TLS_KEY_FILE / SOCIAL_TLS_CERT_FILE | Archivos PEM privados de TLS |
 | SOCIAL_INSTAGRAM_CLIENT_ID / SOCIAL_INSTAGRAM_SECRET_FILE | ID público y ruta a secreto de la aplicación Instagram |
@@ -43,6 +43,8 @@ El ingreso HTTPS (tercer proceso) comparte las variables PostgreSQL; establecer:
 | SOCIAL_TIKTOK_VAULT_FILE | Llave AES-256 de TikTok |
 | SOCIAL_YOUTUBE_CLIENT_ID / SOCIAL_YOUTUBE_SECRET_FILE | ID cliente OAuth de Google y ruta a secreto de YouTube |
 | SOCIAL_YOUTUBE_VAULT_FILE | Llave AES-256 independiente para YouTube |
+| SOCIAL_BILIBILI_CLIENT_ID / SOCIAL_BILIBILI_SECRET_FILE | AppKey pública y ruta a AppSecret de Bilibili Open Platform |
+| SOCIAL_BILIBILI_VAULT_FILE | Llave AES-256 independiente para Bilibili |
 
 ```sh
 node apps/api/dist/apps/api/src/mvp-main.js

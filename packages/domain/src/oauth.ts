@@ -1,12 +1,13 @@
 import type {Platform} from './publication.ts';
 /** Planned official OAuth targets; no live integration is enabled by these values. */
-export const OAUTH_PLATFORMS=['instagram','facebook','tiktok','threads','youtube'] as const;
+export const OAUTH_PLATFORMS=['instagram','facebook','tiktok','threads','youtube','bilibili'] as const;
 export const OAUTH_PROFILES:Record<Platform,{required:readonly string[];authorization:string;token:string;clientParam:'client_id'|'client_key';mode:'reel'|'draft'|'video'|'short'}>={
  instagram:{required:['instagram_business_basic','instagram_business_content_publish'],authorization:'https://www.instagram.com/oauth/authorize',token:'https://api.instagram.com/oauth/access_token',clientParam:'client_id',mode:'reel'},
  facebook:{required:['pages_show_list','pages_read_engagement','pages_manage_posts'],authorization:'https://www.facebook.com/v27.0/dialog/oauth',token:'https://graph.facebook.com/v27.0/oauth/access_token',clientParam:'client_id',mode:'reel'},
  tiktok:{required:['user.info.basic','video.upload'],authorization:'https://www.tiktok.com/v2/auth/authorize/',token:'https://open.tiktokapis.com/v2/oauth/token/',clientParam:'client_key',mode:'draft'},
  threads:{required:['threads_basic','threads_content_publish'],authorization:'https://threads.net/oauth/authorize',token:'https://graph.threads.net/oauth/access_token',clientParam:'client_id',mode:'video'},
- youtube:{required:['https://www.googleapis.com/auth/youtube.readonly','https://www.googleapis.com/auth/youtube.upload'],authorization:'https://accounts.google.com/o/oauth2/v2/auth',token:'https://oauth2.googleapis.com/token',clientParam:'client_id',mode:'short'}
+ youtube:{required:['https://www.googleapis.com/auth/youtube.readonly','https://www.googleapis.com/auth/youtube.upload'],authorization:'https://accounts.google.com/o/oauth2/v2/auth',token:'https://oauth2.googleapis.com/token',clientParam:'client_id',mode:'short'},
+ bilibili:{required:['USER_INFO','ARC_BASE'],authorization:'https://account.bilibili.com/pc/account-zn/auth',token:'https://api.bilibili.com/x/account-oauth2/v1/token',clientParam:'client_id',mode:'video'}
 };
 export function isOAuthPlatform(value:unknown):value is Platform{return typeof value==='string'&&(OAUTH_PLATFORMS as readonly string[]).includes(value);}
 export function hasRequiredScopes(platform:Platform,scopes:unknown):boolean{

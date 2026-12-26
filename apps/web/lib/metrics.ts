@@ -63,6 +63,7 @@ export const EXAMPLE_VIDEOS:readonly ExampleVideo[]=[
   ...fixture('tiktok',days,[1800,4300,6900,8900,11200,14800,18420],{likes:1460,comments:86,shares:175,reach:null,saves:null,avgWatchSeconds:null}),
   ...fixture('threads',days,[320,740,1280,1900,2450,3100,3810],{likes:290,comments:34,shares:48,reach:null,saves:null,avgWatchSeconds:null}),
   ...fixture('youtube',days,[900,1950,3400,4900,6600,8200,9850],{likes:710,comments:52,shares:88,reach:null,saves:null,avgWatchSeconds:15.2}),
+  ...fixture('bilibili',days,[640,1420,2580,3800,5100,6450,7920],{likes:615,comments:49,shares:74,reach:null,saves:null,avgWatchSeconds:16.4}),
  ]},
  {id:'example-behind-scenes',title:'Detrás de escena · ejemplo',snapshots:[
   ...fixture('instagram',days,[210,530,950,1200,1580,2200,2860],{likes:197,comments:13,shares:22,reach:2190,saves:35,avgWatchSeconds:8.4}),

@@ -5,15 +5,17 @@ import type {LocalMediaStore} from './media-store.ts';
 import type {MetaOAuthStore} from './meta-oauth-store.ts';
 import type {TikTokOAuthStore} from './tiktok-oauth-store.ts';
 import type {YouTubeOAuthStore} from './youtube-oauth-store.ts';
+import type {BilibiliOAuthStore} from './bilibili-oauth-store.ts';
 import {stepDelivery,type DeliveryCheckpoint,type DeliveryContext} from './real-delivery.ts';
 import type {InstagramReelClient,FacebookReelClient} from './meta-reels-client.ts';
 import type {TikTokDraftClient} from './tiktok-draft-client.ts';
 type Clients=Parameters<typeof stepDelivery>[4];
-export type WorkerConfig={queue:LiveQueueStore;media:LocalMediaStore;origin:string;meta:MetaOAuthStore;tiktok:TikTokOAuthStore;youtube?:YouTubeOAuthStore;clients:Clients};
+export type WorkerConfig={queue:LiveQueueStore;media:LocalMediaStore;origin:string;meta:MetaOAuthStore;tiktok:TikTokOAuthStore;youtube?:YouTubeOAuthStore;bilibili?:BilibiliOAuthStore;clients:Clients};
 async function credential(config:WorkerConfig,claim:LiveClaim):Promise<DeliveryContext>{
  const who={workspaceId:claim.workspace_id,userId:claim.owner_id},expected={id:claim.connection_id,revision:claim.connection_revision};
  if(claim.platform==='tiktok'){const r=await config.tiktok.deliveryCredential(who,expected);return {platform:'tiktok',credential:r.credential};}
  if(claim.platform==='youtube'){if(!config.youtube)throw new Error('YouTube unavailable');const r=await config.youtube.deliveryCredential(who,expected);return {platform:'youtube',credential:r.credential};}
+ if(claim.platform==='bilibili'){if(!config.bilibili)throw new Error('Bilibili unavailable');const r=await config.bilibili.deliveryCredential(who,expected);return {platform:'bilibili',credential:r.credential};}
  const r=await config.meta.deliveryCredential(who,claim.platform,expected);
  if(r.credential.provider==='instagram'&&claim.platform==='instagram')return {platform:'instagram',credential:r.credential};
  if(r.credential.provider==='facebook'&&claim.platform==='facebook')return {platform:'facebook',credential:r.credential};

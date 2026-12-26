@@ -6,7 +6,7 @@ import type {Platform} from '../../../packages/domain/src/publication.ts';
 import {AuthError,validToken,type Identity} from './auth-store.ts';
 export type OAuthErrorCode='OAUTH_INVALID'|'OAUTH_STATE_INVALID'|'OAUTH_UNAVAILABLE';
 export class OAuthError extends Error{constructor(readonly code:OAuthErrorCode){super(code);}}
-const migrations=[['003_demo_oauth',new URL('../../../../../../db/migrations/003_demo_oauth.sql',import.meta.url)],['009_demo_oauth_threads',new URL('../../../../../../db/migrations/009_demo_oauth_threads.sql',import.meta.url)],['013_demo_oauth_youtube',new URL('../../../../../../db/migrations/013_demo_oauth_youtube.sql',import.meta.url)]] as const;
+const migrations=[['003_demo_oauth',new URL('../../../../../../db/migrations/003_demo_oauth.sql',import.meta.url)],['009_demo_oauth_threads',new URL('../../../../../../db/migrations/009_demo_oauth_threads.sql',import.meta.url)],['013_demo_oauth_youtube',new URL('../../../../../../db/migrations/013_demo_oauth_youtube.sql',import.meta.url)],['017_demo_oauth_bilibili',new URL('../../../../../../db/migrations/017_demo_oauth_bilibili.sql',import.meta.url)]] as const;
 const hash=(value:string)=>createHash('sha256').update(value,'ascii').digest('hex');
 const tokenPattern=/^[a-f0-9]{64}$/;
 const record=(value:unknown):value is Record<string,unknown>=>typeof value==='object'&&value!==null&&!Array.isArray(value);

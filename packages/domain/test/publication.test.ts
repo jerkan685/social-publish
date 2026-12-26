@@ -4,7 +4,7 @@ import { DemoStore, runBatch, summarize, confirmRemote, cancel, type Request, ty
 const sample = ():Request => ({ workspaceId:'a',mediaId:'asset-1',mediaSha256:'f'.repeat(64),targets:[{platform:'instagram',accountId:'ig',caption:'texto',mode:'direct',consentedAt:'2026-12-24T12:00:00Z'},{platform:'facebook',accountId:'fb',caption:'texto',mode:'direct',consentedAt:'2026-12-24T12:00:00Z'},{platform:'tiktok',accountId:'tt',caption:'texto',mode:'draft',consentedAt:'2026-12-24T12:00:00Z'}] });
 const ok: Publisher = { async submit({target}) { return {kind:target.mode==='draft'?'draft_ready':'published',externalId:'remote-'+target.platform}; } };
 const provider = (r:Receipt): Publisher=>({async submit(){return r;}});
-const all = (p:Publisher)=>({instagram:p,facebook:p,tiktok:p,threads:p,youtube:p});
+const all = (p:Publisher)=>({instagram:p,facebook:p,tiktok:p,threads:p,youtube:p,bilibili:p});
 const newBatch=()=>new DemoStore().create(sample(),'1');
 test('same key and same body deduplicates',()=>{const s=new DemoStore();assert.equal(s.create(sample(),'1').id,s.create(sample(),'1').id);});
 test('destination order does not change fingerprint',()=>{const s=new DemoStore(),r=sample(),a=s.create(r,'1');r.targets.reverse();assert.equal(s.create(r,'1').id,a.id);});
@@ -43,4 +43,13 @@ test('youtube target publishes independently, validates privacy enum and rejects
  assert.equal(summarize(b),'partial');
  assert.throws(()=>new DemoStore().create({...r,targets:[{platform:'youtube',accountId:'UC_demo_1',caption:'x',mode:'draft',consentedAt:'2026-12-24T12:00:00Z'}]},'yt-bad-mode'),/mode/i);
  assert.throws(()=>new DemoStore().create({...r,targets:[{platform:'youtube',accountId:'UC_demo_1',caption:'x',mode:'direct',privacy:'friends',consentedAt:'2026-12-24T12:00:00Z'}]},'yt-bad-privacy'),/privacy/i);
+});
+test('bilibili target publishes independently and rejects draft mode or privacy',async()=>{
+ const r=sample();r.targets.push({platform:'bilibili',accountId:'bili-open-1',caption:'Video en Bilibili',mode:'direct',consentedAt:'2026-12-24T12:00:00Z'});
+ const b=new DemoStore().create(r,'bili-key');
+ await runBatch(b,{...all(ok),facebook:provider({kind:'failed',reason:'bad'})});
+ assert.equal(b.deliveries.find(d=>d.target.platform==='bilibili')?.status,'published');
+ assert.equal(summarize(b),'partial');
+ assert.throws(()=>new DemoStore().create({...r,targets:[{platform:'bilibili',accountId:'bili-open-1',caption:'x',mode:'draft',consentedAt:'2026-12-24T12:00:00Z'}]},'bili-bad-mode'),/mode/i);
+ assert.throws(()=>new DemoStore().create({...r,targets:[{platform:'bilibili',accountId:'bili-open-1',caption:'x',mode:'direct',privacy:'public',consentedAt:'2026-12-24T12:00:00Z'}]},'bili-bad-privacy'),/privacy/i);
 });

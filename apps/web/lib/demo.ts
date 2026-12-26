@@ -1,11 +1,12 @@
-export type Platform = 'instagram' | 'facebook' | 'tiktok' | 'threads' | 'youtube';
-export const PLATFORMS = ['instagram','facebook','tiktok','threads','youtube'] as const;
+export type Platform = 'instagram' | 'facebook' | 'tiktok' | 'threads' | 'youtube' | 'bilibili';
+export const PLATFORMS = ['instagram','facebook','tiktok','threads','youtube','bilibili'] as const;
 export const PLATFORM_INFO = {
   instagram: { name: 'Instagram', account: '@estudio.demo', format: 'Reels', cap: 2200 },
   facebook: { name: 'Facebook', account: 'Página demo', format: 'Reels', cap: 2200 },
   tiktok: { name: 'TikTok', account: '@estudio.demo', format: 'Borrador', cap: 2200 },
   threads: { name: 'Threads', account: '@estudio.demo', format: 'Video', cap: 500 },
   youtube: { name: 'YouTube Shorts', account: 'Canal demo', format: 'Shorts', cap: 2200 },
+  bilibili: { name: 'Bilibili', account: 'Creador demo', format: 'Video', cap: 2000 },
 } as const;
 export type Outcome = 'processing' | 'published' | 'draft_ready' | 'retryable' | 'uncertain';
 export type Scenario = 'success' | 'partial' | 'uncertain';
@@ -15,7 +16,7 @@ export type Media = {name: string; bytes: number; duration: number; width: numbe
 export const MAX_DEMO_BYTES = 100 * 1024 * 1024;
 export const MAX_DEMO_SECONDS = 180;
 export const DEMO_HISTORY_KEY = 'socialpublish.demo.history.v1';
-export const emptyCaptions = (): Record<Platform,string> => ({instagram:'',facebook:'',tiktok:'',threads:'',youtube:''});
+export const emptyCaptions = (): Record<Platform,string> => ({instagram:'',facebook:'',tiktok:'',threads:'',youtube:'',bilibili:''});
 
 export function validateFile(file: Pick<File,'type'|'size'|'name'>): string | null {
   if (!Number.isSafeInteger(file.size) || file.size < 0) return 'El tamaño del archivo no es válido.';
@@ -59,7 +60,7 @@ export function makeBatch(id: string, media: Media, destinations: readonly Platf
   if (errors.length) throw new Error(errors.join(' '));
   return {id, title: media.name, when, scenario, targets: unique.map(platform => ({
     platform, caption: (overrides[platform].trim() || base.trim()),
-    mode: platform === 'tiktok' ? 'draft' : platform === 'threads' ? 'video' : platform === 'youtube' ? 'short' : 'reel', status:'processing', attempts:1,
+    mode: platform === 'tiktok' ? 'draft' : (platform === 'threads' || platform === 'bilibili') ? 'video' : platform === 'youtube' ? 'short' : 'reel', status:'processing', attempts:1,
   }))};
 }
 
@@ -114,7 +115,7 @@ function restoredTarget(value:unknown,scenario:Scenario,preserveProcessing:boole
   const canRetry=platform==='facebook'&&scenario==='partial';
   if(!validCaption(value.caption,platform)|| !Number.isInteger(value.attempts) ||
       (value.attempts!==1&&!(canRetry&&value.attempts===2)))return null;
-  const expectedMode = platform==='tiktok'?'draft':platform==='threads'?'video':platform==='youtube'?'short':'reel';
+  const expectedMode = platform==='tiktok'?'draft':(platform==='threads'||platform==='bilibili')?'video':platform==='youtube'?'short':'reel';
   if(value.mode!==expectedMode)return null;
   const status=value.status;
   if(status==='published' && (platform==='tiktok'|| (scenario==='uncertain'&&platform==='instagram') || (canRetry&&value.attempts!==2)))return null;

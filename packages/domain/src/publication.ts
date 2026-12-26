@@ -3,7 +3,7 @@ import { DomainError, deliveryErrors, type DeliveryErrorCode } from './errors.ts
 export { DomainError } from './errors.ts';
 export type { DomainErrorCode, DeliveryErrorCode } from './errors.ts';
 
-export const platforms = ['instagram', 'facebook', 'tiktok', 'threads', 'youtube'] as const;
+export const platforms = ['instagram', 'facebook', 'tiktok', 'threads', 'youtube', 'bilibili'] as const;
 export type Platform = typeof platforms[number];
 export type Status = 'queued' | 'processing' | 'submitted' | 'published' | 'draft_ready' | 'retry_wait' | 'action_required' | 'uncertain' | 'failed' | 'cancelled';
 export type Mode = 'direct' | 'draft';

@@ -34,6 +34,7 @@
     "test:tiktok:postgres": "npm --prefix apps/api run test:tiktok:postgres",
     "test:tiktok:https": "npm --prefix apps/api run test:tiktok:https",
     "test:tiktok:https:browser": "npm --prefix apps/web run test:tiktok:https:browser",
-    "test:youtube:postgres": "npm --prefix apps/api run test:youtube:postgres"
+    "test:youtube:postgres": "npm --prefix apps/api run test:youtube:postgres",
+    "test:bilibili:postgres": "npm --prefix apps/api run test:bilibili:postgres"
   }
 }

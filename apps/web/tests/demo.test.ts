@@ -26,6 +26,8 @@ test('composer checks source and destination independently',()=>{
   assert.equal(validateComposer(media,['facebook'],'',{...emptyCaptions(),tiktok:'x'.repeat(2201)}).length,0);
   assert.equal(validateComposer(media,['threads'],'x'.repeat(500),emptyCaptions()).length,0);
   assert.equal(validateComposer(media,['threads'],'x'.repeat(501),emptyCaptions()).length,1);
+  assert.equal(validateComposer(media,['bilibili'],'x'.repeat(2000),emptyCaptions()).length,0);
+  assert.equal(validateComposer(media,['bilibili'],'x'.repeat(2001),emptyCaptions()).length,1);
 });
 test('immutable batch snapshot, independent captions, TikTok is draft-only',()=>{
   const captions={...emptyCaptions(),instagram:'Un texto distinto'};
@@ -47,6 +49,8 @@ test('happy path never presents TikTok as a public result',()=>{
   assert.equal(batch.targets[3].mode,'video');
   assert.equal(batch.targets[4].status,'published');
   assert.equal(batch.targets[4].mode,'short');
+  assert.equal(batch.targets[5].status,'published');
+  assert.equal(batch.targets[5].mode,'video');
   assert.equal(getBatchState(batch).label,'Listo con borrador');
 });
 test('definitive Facebook rejection can retry only Facebook',()=>{
