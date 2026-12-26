@@ -4,7 +4,7 @@
 
 SocialPublish está pensado para organizar videos verticales para **Instagram Reels**, **Facebook Reels** y **TikTok** desde una interfaz web adaptable a escritorio y móvil. Cada destino conserva su propia descripción, consentimiento, configuración y resultado.
 
-> **Estado actual: demo funcional local.** El compositor, onboarding, historial, API NestJS, PostgreSQL, cuentas/sesiones locales, sandbox de conexiones OAuth, subida privada opcional, cola persistente y panel de métricas de ejemplo están implementados. Los resultados de publicación son simulados. No hay publicación en cuentas reales ni estadísticas de proveedor. No exponer el stack local a Internet.
+> **Estado actual: demo funcional local.** El compositor, onboarding, historial, API NestJS, PostgreSQL, cuentas/sesiones locales, sandbox de conexiones OAuth, subida privada opcional, cola persistente y panel de métricas de ejemplo están implementados. Por defecto los resultados son simulados. Existe un modo HTTPS privado opt-in con clientes oficiales y worker de publicación por destino; requiere configuración y cuentas autorizadas y no se ha probado con proveedores reales. Las estadísticas del proveedor siguen pendientes. No exponer el stack local a Internet.
 
 [Instalación rápida](#instalación-rápida) · [Tutorial visual](#tutorial-visual) · [Conectar redes](#conectar-redes-requisitos-reales) · [Pruebas](#pruebas-y-calidad) · [Arquitectura](#arquitectura)
 
@@ -22,11 +22,11 @@ SocialPublish está pensado para organizar videos verticales para **Instagram Re
 | Revisión previa y consentimiento explícito | Disponible |
 | Publicaciones independientes, estados y reintentos | Cola persistente opcional con worker real de simulación; TikTok es borrador |
 | Historial con API y PostgreSQL | Modo conectado opcional |
-| Registro/login y sesión revocable; historial por workspace | Modo autenticado local opcional; sin verificación de correo |
-| Conexiones de Instagram, Facebook y TikTok | Sandbox local de autorización separada; autorización real pendiente |
+| Registro/login y sesión revocable; historial por workspace | Demo local o modo verificado opt-in con recuperación, relay externo pendiente de configurar |
+| Conexiones de Instagram, Facebook y TikTok | Sandbox local y modo HTTPS privado con clientes OAuth independientes; credenciales y permisos reales pendientes |
 | Vistas, interacciones y rendimiento | Ejemplo marcado como ficticio; métricas reales pendientes |
 | Transferencia y FFprobe local aislado | Disponible en modo de medios privado |
-| Object storage productivo, worker de publicación real | Pendiente |
+| Object storage y worker de publicación | Storage productivo pendiente; worker privado opt-in con fixtures, sin verificación real |
 
 ## Instalación rápida
 
@@ -165,7 +165,7 @@ Las capturas se obtuvieron ejecutando la interfaz del repositorio en Chromium co
 
 ### 1. Crear cuenta o iniciar sesión
 
-En el stack autenticado, elegir **Crear una cuenta de demo**, con un correo ficticio y una contraseña exclusiva de prueba (15 caracteres como mínimo y 128 bytes como máximo). El registro crea un workspace privado; el login permite volver a su historial. No hay verificación de correo ni recuperación de contraseña real.
+En el stack autenticado, elegir **Crear una cuenta de demo**, con un correo ficticio y una contraseña exclusiva de prueba (15 caracteres como mínimo y 128 bytes como máximo). El registro de demo crea un workspace privado; el login permite volver a su historial. La demo no verifica correo; el [modo de cuenta verificada](docs/ACCOUNT-SECURITY.md) es un opt-in separado y requiere un relay configurado.
 
 ![Pantalla real de inicio de sesión](docs/images/01-login.webp)
 
@@ -328,7 +328,7 @@ scripts/         # QA, documentación y seguridad
 docs/            # Arquitectura, roadmap, decisiones y capturas
 ```
 
-Seguridad de demo: cookie HttpOnly/SameSite Strict, contraseñas con scrypt y salt, token de sesión con hash/expiración, estado OAuth de un solo uso y credencial sintética cifrada con AES-GCM, aislamiento de workspace, límites de payload, validación de origen y reintentos idempotentes. Antes de producción se requieren TLS, hardening de cookies/CSRF, rate limits compartidos, OAuth validado, roles, RLS, almacenamiento privado, worker transaccional y observabilidad. Reportar vulnerabilidades según [SECURITY.md](SECURITY.md).
+Seguridad de demo: cookie HttpOnly/SameSite Strict, contraseñas con scrypt y salt, token de sesión con hash/expiración, estado OAuth de un solo uso y credencial sintética cifrada con AES-GCM, aislamiento de workspace, límites de payload, validación de origen y reintentos idempotentes. El modo HTTPS privado incorpora límites compartidos de API, controles de origen y cookies seguras. Antes de producción se requieren OAuth real validado, roles, RLS, almacenamiento productivo, observabilidad y revisión externa. Reportar vulnerabilidades según [SECURITY.md](SECURITY.md).
 
 ## Resolución de problemas
 
@@ -353,6 +353,10 @@ Seguridad de demo: cookie HttpOnly/SameSite Strict, contraseñas con scrypt y sa
 
 Trabajar con ramas y PRs revisados. No almacenar tokens ni medios privados, no automatizar sitios de redes y no ejecutar pruebas que produzcan publicaciones reales sin consentimiento del titular y configuración autorizada.
 
+### Seguridad de la prueba privada
+
+Ver [gate de seguridad y protección de API](docs/PRODUCTION-HARDENING.md), [verificación y recuperación de cuentas](docs/ACCOUNT-SECURITY.md) y [renovación OAuth independiente](docs/OAUTH-RENEWAL.md). No equivale a un despliegue productivo ni autoriza enviar contenido.
+
 ### Prueba privada de conexiones OAuth HTTPS
 
-El [procedimiento de conexión desde el panel](docs/MVP-CONNECTION-TRIAL.md) integra tres rutas reales independientes en un mismo origen HTTPS. Aún no activa la publicación real: requiere apps de prueba, credenciales y configuración autorizada; no confundir con la simulación local.
+El [procedimiento de conexión desde el panel](docs/MVP-CONNECTION-TRIAL.md) integra tres rutas reales independientes en un mismo origen HTTPS. El modo connections no publica; el modo publish_trial añade el worker oficial opt-in. Ambos requieren aplicaciones de prueba, credenciales y configuración autorizada, y ninguno fue comprobado con cuentas de proveedores reales.

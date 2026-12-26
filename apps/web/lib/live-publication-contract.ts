@@ -18,3 +18,9 @@ export function liveView(raw:unknown):LiveView{
  if(new Set(jobs.map(j=>j.platform)).size!==jobs.length)throw new Error('Duplicate jobs');return {id:raw.id,simulation:false,consentedAt:raw.consentedAt,jobs};
 }
 export function liveHistory(raw:unknown):LiveView[]{if(!record(raw)||raw.simulation!==false||!Array.isArray(raw.items)||raw.items.length>25)throw new Error('Invalid history');return raw.items.map(liveView);}
+
+/** Only an exact, bounded server retry hint can be shown. Never use response text. */
+export function liveRateLimitMessage(retryAfter:string|null,publication:boolean){
+ const seconds=retryAfter&&/^[1-9][0-9]?$/.test(retryAfter)&&Number(retryAfter)<=60?Number(retryAfter):60;
+ return 'Demasiadas solicitudes. Espera '+seconds+' s.'+(publication?' Reintenta la misma solicitud, sin generar otro envío.':' Vuelve a intentar la subida.');
+}

@@ -47,3 +47,30 @@ test('real HTTPS routes issue distinct Lax tickets and bind each callback withou
 test('HTTPS Facebook Page picker encodes malicious name, never emits tokens, explicit select only',async()=>{hostilePageName=true;try{const page=await request('/oauth/facebook/connect','GET',{Cookie:sessionCookie(),'sec-fetch-site':'same-origin'});assert.equal(page.status,200);assert.match(page.body,/&lt;script&gt;fixture&lt;\/script&gt;/);assert(!page.body.includes('<script>'));assert(!page.body.includes('fixture-fb-page-203'));assert.match(page.body,/name="page" value="203" required/);assert.equal((await write('/oauth/facebook/select',{page:'202'})).status,409);const result=await write('/oauth/facebook/select',{page:'203'});assert.equal(result.headers.location,'/oauth/facebook/connect');const status=await request('/oauth/facebook/status','GET',{Cookie:sessionCookie()});assert.deepEqual(JSON.parse(status.body),{provider:'facebook',state:'active',account:{id:'203'}});}finally{hostilePageName=false;}});
 test('HTTPS rejects cross-origin writes, wrong host, subresource return and ticket used as session',async()=>{const before=igCalls+fbCalls;assert.equal((await write('/oauth/instagram/begin',{}, {Origin:'https://attacker.example'})).status,403);assert.equal((await request('/oauth/facebook/status','GET',{Cookie:sessionCookie(),Host:'wrong.example'})).status,403);const i=await beginTLS('instagram');assert.equal((await callbackTLS('instagram',i,{'sec-fetch-dest':'image'})).status,400);assert.equal((await request('/oauth/instagram/status','GET',{Cookie:i.cookie})).status,401);assert.equal(igCalls+fbCalls,before);assert.equal((await callbackTLS('instagram',i)).headers.location,'/oauth/instagram/result?result=returned');});
 test('HTTPS local disconnect requires confirmation, keeps other provider active, no remote revoke',async()=>{const before=igCalls+fbCalls;assert.equal((await write('/oauth/instagram/disconnect')).status,400);assert.equal((await write('/oauth/instagram/disconnect',{confirm:'yes'})).headers.location,'/oauth/instagram/connect');assert.equal((await inspect('instagram')).state,'disconnected');assert.equal((await inspect('facebook')).state,'active');assert.equal(igCalls+fbCalls,before);});
+
+test('AUTH-04 unattended Instagram: future due persisted; two pools rotate exactly once without browser session',async()=>{
+ await openIG();const sig=new AbortController().signal;
+ const prior=igRefreshes;await store.renewDue('instagram',8,sig);
+ const fresh=await connection('instagram');assert.equal(igRefreshes,prior);assert(fresh.renewal_due_at.getTime()>Date.now()+30*86400_000);
+ await makeDue();await db.query("UPDATE sp_provider_meta_connections SET renewal_due_at=clock_timestamp() WHERE workspace_id=$1 AND provider='instagram'",[alice.identity.workspaceId]);await auth.logout(alice.token);
+ const outcomes=await Promise.all([store.renewDue('instagram',8,sig),other.renewDue('instagram',8,sig)]);
+ assert.equal(outcomes.reduce((n,r)=>n+r.errors,0),0);assert.equal(igRefreshes,prior+1);
+ const renewed=await connection('instagram');assert.equal(renewed.id,fresh.id);assert.equal(renewed.revision,fresh.revision+1);assert(renewed.renewal_due_at.getTime()>Date.now()+30*86400_000);
+ await other.renewDue('instagram',8,sig);assert.equal(igRefreshes,prior+1);
+ alice=await auth.login({email:'meta-alice@example.test',password:fixturePassword},null);
+ assert.equal((await inspect('instagram')).state,'active');
+});
+test('AUTH-04 unattended Instagram expired lease becomes uncertain, never sends a second grant request',async()=>{
+ await openIG();await makeDue();const prior=igRefreshes;
+ await db.query("UPDATE sp_provider_meta_connections SET state='refreshing',claim_id=gen_random_uuid(),lease_until=clock_timestamp()-interval '1 second' WHERE workspace_id=$1 AND provider='instagram'",[alice.identity.workspaceId]);
+ await store.renewDue('instagram',8,new AbortController().signal);
+ assert.equal((await connection('instagram')).state,'uncertain');assert.equal(igRefreshes,prior);
+});
+test('AUTH-04 Facebook expiry scheduler marks reconnect_required without any network operation',async()=>{
+ await openFB();await store.selectFacebookPage(alice.identity,alice.token,'203');
+ const sig=new AbortController().signal,prior=fbCalls;await store.renewDue('facebook',8,sig);const row=await connection('facebook');assert(row.renewal_due_at.getTime()>Date.now());
+ const binding={workspaceId:alice.identity.workspaceId,id:row.id,revision:row.revision,purpose:'facebook_page' as const,configurationIdentity:fb.configurationIdentity()},v=vault.open(binding,row.envelope,validateFacebookPageCredential);
+ const next=vault.seal(binding,{...v,dataAccessExpiresAt:Date.now()-1000},validateFacebookPageCredential);
+ await db.query("UPDATE sp_provider_meta_connections SET envelope=$1,renewal_due_at=clock_timestamp() WHERE workspace_id=$2 AND provider='facebook'",[JSON.stringify(next),alice.identity.workspaceId]);
+ await other.renewDue('facebook',8,sig);assert.equal((await connection('facebook')).state,'reconnect_required');assert.equal(fbCalls,prior);assert.equal((await connection('instagram')).state,'uncertain');
+});

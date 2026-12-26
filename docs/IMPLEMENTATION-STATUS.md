@@ -27,3 +27,10 @@ El [sandbox OAuth](OAUTH-SANDBOX.md) implementa consentimiento por proveedor, sc
 [Medios privados](PRIVATE-MEDIA.md) incorpora transferencia real local, validación FFprobe en servicio Docker sin red, almacenamiento efímero y borrado por workspace. S3 y cola/worker de publicación productivos siguen pendientes.
 
 [Cola local durable de simulación](QUEUE-DEMO.md): worker separado, lotes/jobs/eventos PostgreSQL, leases cercados, reintentos acotados y resultado incierto protegido. No hay worker de publicación externa ni conectores productivos aún.
+
+## Incremento de hardening
+
+La [protección del ingreso HTTPS](PRODUCTION-HARDENING.md) agrega cuotas PostgreSQL compartidas por peer TCP, categoría y workspace autenticado para envíos. El modo de prueba privada permanece separado de producción pública. No se han realizado conexiones ni publicaciones reales.
+
+- [Seguridad de cuentas opt-in](ACCOUNT-SECURITY.md): verificación y recuperación con PostgreSQL, outbox cifrado y relay configurable; entrega real y registro público pendientes.
+- [Renovación OAuth autónoma](OAUTH-RENEWAL.md): Instagram/TikTok bajo revisión y lease; Facebook requiere reconexión evitando inventar refresh. Sin credenciales/test de proveedor real.
