@@ -2,26 +2,29 @@ import {createHash,randomUUID} from 'node:crypto';import {readFileSync} from 'no
 import {Pool,type PoolClient,type PoolConfig} from 'pg';
 import {MEDIA_UUID,SHA256} from '../../../packages/domain/src/media.ts';
 import type {Identity} from './auth-store.ts';import type {LocalMediaStore} from './media-store.ts';
-import {LiveCheckpointVault} from './live-checkpoint-vault.ts';import {publicCheckpoint,type DeliveryCheckpoint,type DeliveryTarget} from './real-delivery.ts';
-const migrations=[['008_live_delivery',new URL('../../../../../../db/migrations/008_live_delivery.sql',import.meta.url)],['012_live_delivery_threads',new URL('../../../../../../db/migrations/012_live_delivery_threads.sql',import.meta.url)]] as const,lease=180;
-type Target={platform:DeliveryTarget;connectionId:string;connectionRevision:number;mode:'reel'|'draft'|'video';caption:string;isAiGenerated:boolean};
+import {LiveCheckpointVault} from './live-checkpoint-vault.ts';import {publicCheckpoint,type DeliveryCheckpoint,type DeliveryTarget} from './real-delivery.ts';import type {YouTubePrivacy} from './youtube-shorts-client.ts';
+const migrations=[['008_live_delivery',new URL('../../../../../../db/migrations/008_live_delivery.sql',import.meta.url)],['012_live_delivery_threads',new URL('../../../../../../db/migrations/012_live_delivery_threads.sql',import.meta.url)],['016_live_delivery_youtube',new URL('../../../../../../db/migrations/016_live_delivery_youtube.sql',import.meta.url)]] as const,lease=180;
+type Target={platform:DeliveryTarget;connectionId:string;connectionRevision:number;mode:'reel'|'draft'|'video'|'short';caption:string;isAiGenerated:boolean;privacy?:YouTubePrivacy};
 export type LiveRequest={mediaId:string;mediaSha256:string;confirmed:true;targets:Target[]};
 type Batch={id:string;workspace_id:string;owner_id:string;media_id:string;media_sha256:string;media_bytes:number;payload_fingerprint:string;consented_at:Date};
-type Job={id:string;workspace_id:string;batch_id:string;platform:DeliveryTarget;connection_id:string;connection_revision:number;mode:'reel'|'draft'|'video';caption:string;is_ai_generated:boolean;stage:DeliveryCheckpoint['stage'];outcome:DeliveryCheckpoint['outcome']|null;error_code:DeliveryCheckpoint['error']|null;checkpoint_revision:number;checkpoint:Parameters<LiveCheckpointVault['open']>[1];claim_id:string|null;lease_until:Date|null};
+type Job={id:string;workspace_id:string;batch_id:string;platform:DeliveryTarget;connection_id:string;connection_revision:number;mode:'reel'|'draft'|'video'|'short';caption:string;is_ai_generated:boolean;privacy:YouTubePrivacy|null;stage:DeliveryCheckpoint['stage'];outcome:DeliveryCheckpoint['outcome']|null;error_code:DeliveryCheckpoint['error']|null;checkpoint_revision:number;checkpoint:Parameters<LiveCheckpointVault['open']>[1];claim_id:string|null;lease_until:Date|null};
 export type LiveClaim=Job&Pick<Batch,'owner_id'|'media_id'|'media_sha256'|'media_bytes'|'consented_at'>&{current:DeliveryCheckpoint};
 const allowedTransition=(from:DeliveryCheckpoint['stage'],to:DeliveryCheckpoint['stage'])=>!['completed','failed','uncertain'].includes(from)&&(['failed','uncertain'].includes(to)||({initialize:['transfer','await_ready'],transfer:['transfer','await_ready','verify'],await_ready:['await_ready','publish'],publish:['verify'],verify:['verify','completed'],completed:[],failed:[],uncertain:[]}[from] as string[]).includes(to));
 const digest=(v:string)=>createHash('sha256').update(v).digest('hex');
 const plain=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
-const platform=(x:unknown):x is DeliveryTarget=>['instagram','facebook','tiktok','threads'].includes(x as string);
+const platform=(x:unknown):x is DeliveryTarget=>['instagram','facebook','tiktok','threads','youtube'].includes(x as string);
 export class LiveQueueError extends Error{constructor(readonly code:'LIVE_INVALID'|'LIVE_CONFLICT'|'LIVE_NOT_FOUND'|'LIVE_UNAVAILABLE'|'LIVE_CONNECTION_CHANGED'){super(code);}}
 export function parseLiveRequest(raw:unknown):LiveRequest{
- if(!plain(raw)||Object.keys(raw).length!==4||typeof raw.mediaId!=='string'||!MEDIA_UUID.test(raw.mediaId)||typeof raw.mediaSha256!=='string'||!SHA256.test(raw.mediaSha256)||raw.confirmed!==true||!Array.isArray(raw.targets)||raw.targets.length<1||raw.targets.length>4)throw new LiveQueueError('LIVE_INVALID');
+ if(!plain(raw)||Object.keys(raw).length!==4||typeof raw.mediaId!=='string'||!MEDIA_UUID.test(raw.mediaId)||typeof raw.mediaSha256!=='string'||!SHA256.test(raw.mediaSha256)||raw.confirmed!==true||!Array.isArray(raw.targets)||raw.targets.length<1||raw.targets.length>5)throw new LiveQueueError('LIVE_INVALID');
  const targets:Target[]=raw.targets.map(t=>{
-  if(!plain(t)||Object.keys(t).length!==6||!platform(t.platform))throw new LiveQueueError('LIVE_INVALID');
-  const expectedMode=t.platform==='tiktok'?'draft':t.platform==='threads'?'video':'reel';
+  if(!plain(t)||!platform(t.platform))throw new LiveQueueError('LIVE_INVALID');
+  const keys=Object.keys(t),isYt=t.platform==='youtube';
+  if(keys.length!==(isYt?7:6)||keys.some(k=>!['platform','connectionId','connectionRevision','mode','caption','isAiGenerated',...(isYt?['privacy']:[])].includes(k)))throw new LiveQueueError('LIVE_INVALID');
+  const expectedMode=t.platform==='tiktok'?'draft':t.platform==='threads'?'video':t.platform==='youtube'?'short':'reel';
   const maxCaption=t.platform==='threads'?500:2200;
   if(typeof t.connectionId!=='string'||!MEDIA_UUID.test(t.connectionId)||typeof t.connectionRevision!=='number'||!Number.isSafeInteger(t.connectionRevision)||t.connectionRevision<1||t.mode!==expectedMode||typeof t.caption!=='string'||[...t.caption].length>maxCaption||t.caption.includes('\0')||typeof t.isAiGenerated!=='boolean')throw new LiveQueueError('LIVE_INVALID');
-  return {platform:t.platform,connectionId:t.connectionId,connectionRevision:t.connectionRevision,mode:expectedMode,caption:t.caption,isAiGenerated:t.isAiGenerated};
+  if(isYt&&!['public','unlisted','private'].includes(String(t.privacy)))throw new LiveQueueError('LIVE_INVALID');
+  return {platform:t.platform,connectionId:t.connectionId,connectionRevision:t.connectionRevision,mode:expectedMode,caption:t.caption,isAiGenerated:t.isAiGenerated,...(isYt?{privacy:t.privacy as YouTubePrivacy}:{})};
  });
  if(new Set(targets.map(t=>t.platform)).size!==targets.length)throw new LiveQueueError('LIVE_INVALID');
  return {mediaId:raw.mediaId,mediaSha256:raw.mediaSha256,confirmed:true,targets:targets.sort((a,b)=>a.platform.localeCompare(b.platform))};
@@ -32,7 +35,11 @@ export class LiveQueueStore{
  async migrate(){await this.tx(async c=>{await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['socialpublish:demo:migrations']);for(const [ver,url] of migrations){const sql=readFileSync(url,'utf8'),hash=digest(sql);const old=await c.query('SELECT checksum FROM sp_demo_schema_migrations WHERE version=$1',[ver]);if(old.rowCount){if(old.rows[0].checksum!==hash)throw new LiveQueueError('LIVE_UNAVAILABLE');continue;}await c.query(sql);await c.query('INSERT INTO sp_demo_schema_migrations(version,checksum) VALUES($1,$2)',[ver,hash]);}});}
  private async connection(c:PoolClient,w:string,u:string,t:Target){
   // These SQL strings are fixed; credentials and account IDs never leave their store.
-  const q=t.platform==='tiktok'?await c.query("SELECT 1 FROM sp_provider_tiktok_connections WHERE workspace_id=$1 AND owner_id=$2 AND id=$3 AND revision=$4 AND state='active' AND NOT EXISTS(SELECT 1 FROM sp_provider_tiktok_flows f WHERE f.workspace_id=$1) FOR SHARE",[w,u,t.connectionId,t.connectionRevision]):await c.query("SELECT 1 FROM sp_provider_meta_connections WHERE workspace_id=$1 AND owner_id=$2 AND id=$3 AND revision=$4 AND state='active' AND provider=$5 AND NOT EXISTS(SELECT 1 FROM sp_provider_meta_flows f WHERE f.workspace_id=$1 AND f.provider=$5) FOR SHARE",[w,u,t.connectionId,t.connectionRevision,t.platform]);
+  const q=t.platform==='tiktok'
+   ?await c.query("SELECT 1 FROM sp_provider_tiktok_connections WHERE workspace_id=$1 AND owner_id=$2 AND id=$3 AND revision=$4 AND state='active' AND NOT EXISTS(SELECT 1 FROM sp_provider_tiktok_flows f WHERE f.workspace_id=$1) FOR SHARE",[w,u,t.connectionId,t.connectionRevision])
+   :t.platform==='youtube'
+    ?await c.query("SELECT 1 FROM sp_provider_youtube_connections WHERE workspace_id=$1 AND owner_id=$2 AND id=$3 AND revision=$4 AND state='active' AND NOT EXISTS(SELECT 1 FROM sp_provider_youtube_flows f WHERE f.workspace_id=$1) FOR SHARE",[w,u,t.connectionId,t.connectionRevision])
+    :await c.query("SELECT 1 FROM sp_provider_meta_connections WHERE workspace_id=$1 AND owner_id=$2 AND id=$3 AND revision=$4 AND state='active' AND provider=$5 AND NOT EXISTS(SELECT 1 FROM sp_provider_meta_flows f WHERE f.workspace_id=$1 AND f.provider=$5) FOR SHARE",[w,u,t.connectionId,t.connectionRevision,t.platform]);
   if(!q.rowCount)throw new LiveQueueError('LIVE_CONNECTION_CHANGED');
  }
  private binding(j:Pick<Job,'id'|'workspace_id'|'checkpoint_revision'>){return {workspaceId:j.workspace_id,jobId:j.id,revision:j.checkpoint_revision};}
@@ -48,7 +55,7 @@ export class LiveQueueStore{
     const daily=await c.query<{count:number}>("SELECT count(*)::int count FROM sp_live_jobs j JOIN sp_live_batches b ON b.id=j.batch_id AND b.workspace_id=j.workspace_id WHERE b.workspace_id=$1 AND j.platform=$2 AND b.consented_at>clock_timestamp()-interval '24 hours'",[who.workspaceId,t.platform]);if(daily.rows[0].count>=(t.platform==='tiktok'?5:20))throw new LiveQueueError('LIVE_UNAVAILABLE');
    }
    const batch=await c.query<Batch>('INSERT INTO sp_live_batches(id,workspace_id,owner_id,media_id,media_sha256,media_bytes,request_key,payload_fingerprint) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',[randomUUID(),who.workspaceId,who.userId,asset.id,asset.sha256,asset.bytes,key,fingerprint]);
-   for(const t of request.targets){const id=randomUUID(),value:DeliveryCheckpoint={platform:t.platform,stage:'initialize',polls:0};const sealed=this.vault.seal({workspaceId:who.workspaceId,jobId:id,revision:1},value);await c.query('INSERT INTO sp_live_jobs(id,workspace_id,batch_id,platform,connection_id,connection_revision,mode,caption,is_ai_generated,stage,checkpoint) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',[id,who.workspaceId,batch.rows[0].id,t.platform,t.connectionId,t.connectionRevision,t.mode,t.caption,t.isAiGenerated,value.stage,JSON.stringify(sealed)]);await c.query("INSERT INTO sp_live_events(job_id,stage,kind) VALUES($1,'initialize','enqueued')",[id]);}
+   for(const t of request.targets){const id=randomUUID(),value:DeliveryCheckpoint={platform:t.platform,stage:'initialize',polls:0};const sealed=this.vault.seal({workspaceId:who.workspaceId,jobId:id,revision:1},value);await c.query('INSERT INTO sp_live_jobs(id,workspace_id,batch_id,platform,connection_id,connection_revision,mode,caption,is_ai_generated,privacy,stage,checkpoint) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',[id,who.workspaceId,batch.rows[0].id,t.platform,t.connectionId,t.connectionRevision,t.mode,t.caption,t.isAiGenerated,t.privacy??null,value.stage,JSON.stringify(sealed)]);await c.query("INSERT INTO sp_live_events(job_id,stage,kind) VALUES($1,'initialize','enqueued')",[id]);}
    return this.detail(c,batch.rows[0]);
   });
  }

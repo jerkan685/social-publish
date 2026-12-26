@@ -1,6 +1,6 @@
 import type { SVGProps } from 'react';
-export type IconName = 'home'|'compose'|'history'|'analytics'|'calendar'|'link'|'help'|'chevron'|'plus'|'upload'|'film'|'check'|'close'|'alert'|'clock'|'refresh'|'play'|'arrow'|'shield'|'globe'|'more'|'image'|'eye'|'menu'|'instagram'|'facebook'|'tiktok'|'threads'|'sparkles';
-const paths: Record<Exclude<IconName,'instagram'|'facebook'|'tiktok'|'threads'>,React.ReactNode> = {
+export type IconName = 'home'|'compose'|'history'|'analytics'|'calendar'|'link'|'help'|'chevron'|'plus'|'upload'|'film'|'check'|'close'|'alert'|'clock'|'refresh'|'play'|'arrow'|'shield'|'globe'|'more'|'image'|'eye'|'menu'|'instagram'|'facebook'|'tiktok'|'threads'|'youtube'|'sparkles';
+const paths: Record<Exclude<IconName,'instagram'|'facebook'|'tiktok'|'threads'|'youtube'>,React.ReactNode> = {
   home:<><path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></>,
   compose:<><path d="M12 20H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h10M16 3l4 4-8 8-5 1 1-5z"/></>,
   history:<><path d="M3 12a9 9 0 1 0 2.4-6.1L3 9m0-5v5h5m4-3v6l4 2"/></>,
@@ -29,5 +29,6 @@ export function Icon({name,...props}: SVGProps<SVGSVGElement>&{name:IconName}) {
   if (name==='instagram') return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" {...props}><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".9" strokeWidth="1.4"/></svg>;
   if (name==='tiktok') return <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" {...props}><path d="M14.1 2h3a5.1 5.1 0 0 0 4.4 4.5v3.2A8.2 8.2 0 0 1 17 8v8a6 6 0 1 1-5.2-6v3.2a2.9 2.9 0 1 0 2.3 2.8z"/></svg>;
   if (name==='threads') return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}><path d="M19 11.4c-.3-4.3-3.1-7.4-7.1-7.4-4.4 0-7.4 3.4-7.4 8s3 8 7.5 8c2.6 0 4.7-.9 6-2.5"/><path d="M15.6 11.7c0-2.1-1.3-3.4-3.4-3.4-1.8 0-3.1 1-3.4 2.4"/><path d="M15.6 11.7c0 2.7-1.4 4.3-3.7 4.3-1.6 0-2.8-.9-2.8-2.2 0-1.4 1.3-2.3 3.4-2.3 1.4 0 2.5.4 3.1 1.1.3-2.5 3.4-2.1 3.4 1.1"/></svg>;
+  if (name==='youtube') return <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" {...props}><path d="M21.8 7.4a2.7 2.7 0 0 0-1.9-1.9C18.2 5 12 5 12 5s-6.2 0-7.9.5a2.7 2.7 0 0 0-1.9 1.9C1.7 9.1 1.7 12 1.7 12s0 2.9.5 4.6a2.7 2.7 0 0 0 1.9 1.9C5.8 19 12 19 12 19s6.2 0 7.9-.5a2.7 2.7 0 0 0 1.9-1.9c.5-1.7.5-4.6.5-4.6s0-2.9-.5-4.6zM10 15.1V8.9l5.2 3.1z"/></svg>;
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>{paths[name]}</svg>;
 }

@@ -3,7 +3,7 @@ export type SandboxConnection={platform:Platform;status:'disconnected'|'connecte
 export type SandboxFlow={simulation:true;platform:Platform;state:string;expiresAt:string;requiredScopes:string[]};
 export const validPlatform=(p:unknown):p is Platform=>typeof p==='string'&&PLATFORMS.includes(p as Platform);
 const record=(v:unknown):v is Record<string,unknown>=>typeof v==='object'&&v!==null&&!Array.isArray(v);
-function scopes(s:unknown):string[]{if(!Array.isArray(s)||s.length>10||s.some(v=>typeof v!=='string'||!/^[-a-z0-9_.]{1,100}$/.test(v))||new Set(s).size!==s.length)throw new Error('Invalid scopes');return [...s];}
+function scopes(s:unknown):string[]{if(!Array.isArray(s)||s.length>10||s.some(v=>typeof v!=='string'||!/^[-a-z0-9_.:\/]{1,120}$/i.test(v))||new Set(s).size!==s.length)throw new Error('Invalid scopes');return [...s];}
 function date(v:unknown):v is string{return typeof v==='string'&&new Date(v).toISOString()===v;}
 export function decodeConnections(raw:unknown):SandboxConnection[]{
  if(!record(raw)||raw.simulation!==true||!Array.isArray(raw.connections)||raw.connections.length!==PLATFORMS.length)throw new Error('Invalid connections');

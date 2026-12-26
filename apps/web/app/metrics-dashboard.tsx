@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 import {PLATFORMS,PLATFORM_INFO,type Batch,type Platform} from '../lib/demo';
 import {Icon} from './icons';
 import {COMMON_METRICS,METRIC_LABELS,EXAMPLE_VIDEOS,aggregateMetric,latestSnapshots,metricText,mostViewed,trendDays,selectedPlatforms,resolveBatch,metricsStateForTarget,type PlatformFilter,type Snapshot} from '../lib/metrics';
-const COLORS:Record<Platform,string>={instagram:'#c33b88',facebook:'#276ad0',tiktok:'#253249',threads:'#111318'};
+const COLORS:Record<Platform,string>={instagram:'#c33b88',facebook:'#276ad0',tiktok:'#253249',threads:'#111318',youtube:'#e62117'};
 const shortDate=(day:string)=>new Intl.DateTimeFormat('es-AR',{day:'2-digit',month:'short',timeZone:'UTC'}).format(new Date(day+'T00:00:00Z'));
 function Badge({platform}:{platform:Platform}){return <span className={`platform-icon ${platform}`}><Icon name={platform}/></span>}
 function MetricTrend({snapshots,platforms}:{snapshots:Snapshot[];platforms:readonly Platform[]}){

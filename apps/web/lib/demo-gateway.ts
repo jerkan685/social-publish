@@ -213,7 +213,7 @@ export async function queueRequest(request:Request,id?:string,platform?:string,e
  try{
   const mode=process.env.SOCIAL_QUEUE_MODE??'off';if(mode==='off')return fail('NOT_FOUND',404);if(mode!=='local'||!authEnabled()||process.env.SOCIAL_MEDIA_MODE!=='local')return fail('QUEUE_UNAVAILABLE',503);
   const config=gatewayConfig(process.env),headers=sessionHeaders(request);if(!config)return fail('QUEUE_UNAVAILABLE',503);if(!headers['X-Social-Session'])return fail('AUTH_REQUIRED',401);
-  if((id!==undefined&&!isDemoId(id))||(platform!==undefined&&(!id||!['instagram','facebook','tiktok','threads'].includes(platform))))return fail('QUEUE_INVALID',400);
+  if((id!==undefined&&!isDemoId(id))||(platform!==undefined&&(!id||!['instagram','facebook','tiktok','threads','youtube'].includes(platform))))return fail('QUEUE_INVALID',400);
   let path='/v1/demo/queue/publications'+(id?'/'+id:''),init:RequestInit={headers},kind:'list'|'detail'|'retry'|'events'='detail';
   const query=new URL(request.url).searchParams;
   if(request.method==='GET'&&platform===undefined){if(id){if(query.size)return fail('QUEUE_INVALID',400);if(events){path+='/events';kind='events';}}else{

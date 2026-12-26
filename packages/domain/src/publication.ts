@@ -3,7 +3,7 @@ import { DomainError, deliveryErrors, type DeliveryErrorCode } from './errors.ts
 export { DomainError } from './errors.ts';
 export type { DomainErrorCode, DeliveryErrorCode } from './errors.ts';
 
-export const platforms = ['instagram', 'facebook', 'tiktok', 'threads'] as const;
+export const platforms = ['instagram', 'facebook', 'tiktok', 'threads', 'youtube'] as const;
 export type Platform = typeof platforms[number];
 export type Status = 'queued' | 'processing' | 'submitted' | 'published' | 'draft_ready' | 'retry_wait' | 'action_required' | 'uncertain' | 'failed' | 'cancelled';
 export type Mode = 'direct' | 'draft';
@@ -93,8 +93,10 @@ export function normalize(request: Request): Request {
     if (t.platform === 'tiktok' && t.mode === 'direct' && (t.privacy === undefined || t.privacy === '')) {
       throw new DomainError('PRIVACY_REQUIRED');
     }
-    if (t.privacy !== undefined && (t.platform !== 'tiktok' || t.mode !== 'direct' ||
-        !opaque(t.privacy, policy.maxPrivacyLength))) throw new DomainError('INVALID_PRIVACY');
+    if (t.privacy !== undefined && !(
+        (t.platform === 'tiktok' && t.mode === 'direct' && opaque(t.privacy, policy.maxPrivacyLength)) ||
+        (t.platform === 'youtube' && ['public','unlisted','private'].includes(t.privacy))
+    )) throw new DomainError('INVALID_PRIVACY');
     // Normalize representation, not user-chosen content. Only approved fields cross into a job.
     return {
       platform: t.platform, accountId: t.accountId, caption: t.caption, mode: t.mode,

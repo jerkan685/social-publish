@@ -45,6 +45,8 @@ test('happy path never presents TikTok as a public result',()=>{
   assert.equal(batch.targets[2].status,'draft_ready');
   assert.equal(batch.targets[3].status,'published');
   assert.equal(batch.targets[3].mode,'video');
+  assert.equal(batch.targets[4].status,'published');
+  assert.equal(batch.targets[4].mode,'short');
   assert.equal(getBatchState(batch).label,'Listo con borrador');
 });
 test('definitive Facebook rejection can retry only Facebook',()=>{

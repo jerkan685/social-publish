@@ -33,6 +33,7 @@
     "test:queue:browser": "npm --prefix apps/web run test:queue:browser",
     "test:tiktok:postgres": "npm --prefix apps/api run test:tiktok:postgres",
     "test:tiktok:https": "npm --prefix apps/api run test:tiktok:https",
-    "test:tiktok:https:browser": "npm --prefix apps/web run test:tiktok:https:browser"
+    "test:tiktok:https:browser": "npm --prefix apps/web run test:tiktok:https:browser",
+    "test:youtube:postgres": "npm --prefix apps/api run test:youtube:postgres"
   }
 }

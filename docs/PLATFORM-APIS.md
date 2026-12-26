@@ -34,6 +34,16 @@ Documentación oficial:
 - https://developers.facebook.com/docs/threads/
 - https://developers.facebook.com/docs/threads/posts
 
+## YouTube Shorts
+
+Admite canales personales de Google o Brand Accounts mediante Google OAuth 2.0 + PKCE (S256) y YouTube Data API v3 (`youtube.readonly`, `youtube.upload`). No existe un endpoint separado de Shorts: YouTube clasifica automáticamente videos verticales cortos (9:16, recomendado ≤ 60 s / hasta 3 min).
+
+Flujo oficial: iniciar sesión de carga reanudable (`POST https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status`) con título (≤ 100 caracteres, sin `<` ni `>`), descripción (≤ 5000 caracteres) y `privacyStatus` explícito (`public`, `unlisted` o `private`); validar host del encabezado `Location` en `www.googleapis.com`; transferir chunks alineados a múltiplos de 256 KiB (`8 MiB`) validando `308 Resume Incomplete` y rango hasta recibir el `id` final; consultar `videos.list?part=status` hasta `uploadStatus=processed`.
+
+Documentación oficial:
+- https://developers.google.com/youtube/v3/guides/using_resumable_upload_protocol
+- https://developers.google.com/youtube/v3/docs/videos/insert
+
 ## TikTok
 
 Hay dos productos del Content Posting API:

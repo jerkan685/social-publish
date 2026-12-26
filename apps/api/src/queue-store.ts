@@ -14,7 +14,7 @@ export type QueueView={simulation:true;queue:true;id:string;createdAt:string;sta
 type BatchRow={id:string;workspace_id:string;owner_id:string;media_id:string;media_sha256:string;consented_at:Date;scenario:QueueScenario;created_at:Date;payload_fingerprint:string};
 type JobRow={id:string;batch_id:string;workspace_id:string;platform:Platform;status:QueueStatus;attempts:number;due_at:Date;lease_token:string|null;lease_until:Date|null;error_code:DeliveryError|null};
 export type Claim=JobRow&{media_id:string;media_sha256:string;consented_at:Date;scenario:QueueScenario;observed_at:Date};
-const migrations=[['004_demo_queue',new URL('../../../../../../db/migrations/004_demo_queue.sql',import.meta.url)],['010_demo_queue_threads',new URL('../../../../../../db/migrations/010_demo_queue_threads.sql',import.meta.url)]] as const;
+const migrations=[['004_demo_queue',new URL('../../../../../../db/migrations/004_demo_queue.sql',import.meta.url)],['010_demo_queue_threads',new URL('../../../../../../db/migrations/010_demo_queue_threads.sql',import.meta.url)],['014_demo_queue_youtube',new URL('../../../../../../db/migrations/014_demo_queue_youtube.sql',import.meta.url)]] as const;
 const validity=(id:string)=>MEDIA_UUID.test(id);
 export function queueEnabled(env:NodeJS.ProcessEnv):boolean{const mode=env.SOCIAL_QUEUE_MODE??'off';if(mode!=='off'&&mode!=='local')throw new QueueError('QUEUE_INVALID');return mode==='local';}
 export class PostgresQueueStore{
@@ -27,7 +27,7 @@ export class PostgresQueueStore{
  private async lock(c:PoolClient,workspace:string){await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['socialpublish:demo:queue:'+workspace]);}
  private project(batch:BatchRow,jobs:JobRow[]):QueueView{
   const deliveries=jobs.filter(j=>j.batch_id===batch.id&&j.workspace_id===batch.workspace_id).map((j):QueueDelivery=>({id:j.id,platform:j.platform,mode:j.platform==='tiktok'?'draft':'direct',status:j.status,attempts:j.attempts,errorCode:j.error_code,nextAttemptAt:j.status==='retry_wait'?j.due_at.toISOString():null}));
-  if(!deliveries.length||deliveries.length>4)throw new QueueError('QUEUE_UNAVAILABLE');
+  if(!deliveries.length||deliveries.length>5)throw new QueueError('QUEUE_UNAVAILABLE');
   return {id:batch.id,simulation:true,queue:true,createdAt:batch.created_at.toISOString(),status:summarizeQueue(deliveries.map(j=>j.status)),deliveries};
  }
  private async views(c:PoolClient,who:Identity,rows:BatchRow[]){

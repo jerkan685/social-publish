@@ -4,7 +4,7 @@ import type {DeliveryCheckpoint} from './real-delivery.ts';
 export type CheckpointBinding=Readonly<{workspaceId:string;jobId:string;revision:number}>;
 type Envelope={v:number;iv:string;tag:string;body:string};
 const stages=['initialize','transfer','await_ready','publish','verify','completed','failed','uncertain'];
-const platforms=['instagram','facebook','tiktok','threads'];
+const platforms=['instagram','facebook','tiktok','threads','youtube'];
 const validHex=(x:unknown,n:number):x is string=>typeof x==='string'&&x.length===n&&/^[a-f0-9]+$/.test(x);
 function binding(b:CheckpointBinding){if(!MEDIA_UUID.test(b.workspaceId)||!MEDIA_UUID.test(b.jobId)||!Number.isSafeInteger(b.revision)||b.revision<1)throw new Error();return Buffer.from(JSON.stringify(['socialpublish:live-checkpoint:1',b.workspaceId,b.jobId,b.revision]));}
 function validate(v:unknown):DeliveryCheckpoint{
